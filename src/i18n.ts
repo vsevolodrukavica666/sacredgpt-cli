@@ -7,6 +7,8 @@ const locale = process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG
 // The same file as brand.ts CONFIG_DIR/agent/prefs.json; brand.ts imports this module, so the path is spelled out here.
 const picked = readPrefs(join(homedir(), ".sacredgpt", "agent", "prefs.json")).language;
 export const RU = picked === "ru" || (picked !== "en" && locale.toLowerCase().startsWith("ru"));
+/** pi's own English words that brand.ts swaps in its tool rows and dialogs. */
+export const PI_WORDS_RU: Record<string, string> = {Took: "Заняло", Elapsed: "Идёт", navigate: "выбор", select: "подтвердить", cancel: "отмена"};
 
 const S = {
   tagline: ["SacredGPT TUI · terminal coding agent", "SacredGPT TUI · агент для кода в терминале"],
@@ -173,6 +175,9 @@ Plans and limits: {0}`,
   planAsk: ["Carry out the plan now?", "Выполнить план сейчас?"],
   planReadyAsk: ["The spec is above. Start the work?", "Спека выше. Начинаем?"],
   planSpec: ["spec", "спека"],
+  todoTitle: ["plan", "план"],
+  todoSteps: ["{0} steps", "шагов: {0}"],
+  askTitle: ["questions", "вопросы"],
   planSteps: ["Steps", "Шаги"],
   planGoEdits: ["Yes, and change project files without asking", "Да, и менять файлы проекта без вопросов"],
   planGoAsk: ["Yes, but ask before each change", "Да, но спрашивать перед каждой правкой"],

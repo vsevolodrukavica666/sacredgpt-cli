@@ -42,7 +42,10 @@
 //      then codeBlockBorder("```") once per code block: code blocks get a gutter and a language tab.
 //  16. CustomEditor (pi-tui Editor) render returning [top rule, renderedVisibleLineCount text rows, bottom rule,
 //      autocomplete rows...], borderColor, and handleMouse(event) with x and width: the editor is drawn in a box.
-//  17. dist/modes/interactive/components/diff.js importing "diff" and calling Diff.diffWords for a changed line.
+//  17. Imports swapped in piSwap(): dist/modes/interactive/components/diff.js importing "diff" and calling
+//      Diff.diffWords for a changed line; core/tools/renderers/bash.js and extensions/codemode/renderer.js importing
+//      toolTimerText from render-utils.js ("Took 1.0s"); components/extension-selector.js importing keyHint and
+//      rawKeyHint from ./keybinding-hints.js with the words navigate, select, cancel.
 import {registerHooks} from "node:module";
 import {existsSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync} from "node:fs";
 import {homedir} from "node:os";
@@ -50,7 +53,7 @@ import {dirname, join} from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
 import type {ExtensionFactory} from "@earendil-works/pi-coding-agent";
 import {backgroundAnsi, Spacer, stripTerminalSequences, Text, truncateToWidth, visibleWidth} from "@earendil-works/pi-tui";
-import {t} from "./i18n.ts";
+import {PI_WORDS_RU, RU, t} from "./i18n.ts";
 import {modelName} from "./gateway.ts";
 import {band, dark, fit, gold, LOOKING_TOOLS, PALETTE, short, tintDiff, tokensPerSecond, toolRow} from "./look.ts";
 import {thinkingLabel} from "./thinking.ts";
@@ -79,17 +82,31 @@ export const turn = {since: 0};
 export const side = {available: false, reserve: (_columns: number): number => 0, rows: (): number => 0};
 
 /**
- * pi's edit card diffs a changed line with diffWords, which takes the spaces of a shared run from the new line:
- * "TAX;" turned into "TAX ;" in the removed row. Its import of "diff" gets the same module with the exact word diff.
+ * What one of pi's own files gets in place of a module it imports: the real module (at `real`) with some exports
+ * replaced, or nothing when that import is left alone. `words` are pi's English words in our language, if not English.
  */
-export function exactWordDiff(): void {
+export function piSwap(parent: string, specifier: string, real: string, words?: Record<string, string>): string | undefined {
+  const from = JSON.stringify(real);
+  // The edit card diffs a changed line with diffWords, which takes a shared run's spaces from the new line:
+  // "TAX;" turned into "TAX ;" in the removed row.
+  if (specifier === "diff" && parent.endsWith("/dist/modes/interactive/components/diff.js")) return `export * from ${from}; export {diffWordsWithSpace as diffWords} from ${from};`;
+  if (!words) return undefined;
+  const w = JSON.stringify(words);
+  // "Took 1.0s" under a shell command or a code run.
+  if (specifier.endsWith("/render-utils.js") && (parent.endsWith("/dist/core/tools/renderers/bash.js") || parent.endsWith("/dist/extensions/codemode/renderer.js")))
+    return `export * from ${from}; import {toolTimerText as base} from ${from}; const w = ${w}; export function toolTimerText(context, partial) { return base(context, partial)?.replace(/^\\w+/, (word) => w[word] ?? word); }`;
+  // "↑↓ navigate  enter select  esc cancel" under a choice or permission dialog.
+  if (specifier === "./keybinding-hints.js" && parent.endsWith("/dist/modes/interactive/components/extension-selector.js"))
+    return `export * from ${from}; import {keyHint as key, rawKeyHint as raw} from ${from}; const w = ${w}; export const keyHint = (binding, text) => key(binding, w[text] ?? text); export const rawKeyHint = (binding, text) => raw(binding, w[text] ?? text);`;
+  return undefined;
+}
+
+export function swapPiImports(): void {
   registerHooks({
     resolve(specifier, context, next) {
       const found = next(specifier, context);
-      if (specifier !== "diff" || !context.parentURL?.endsWith("/dist/modes/interactive/components/diff.js")) return found;
-      const real = JSON.stringify(found.url);
-      const source = `export * from ${real}; export {diffWordsWithSpace as diffWords} from ${real};`;
-      return {url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true};
+      const source = context.parentURL && piSwap(context.parentURL, specifier, found.url, RU ? PI_WORDS_RU : undefined);
+      return source ? {url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true} : found;
     },
   });
 }
@@ -129,7 +146,7 @@ export function prepare(): void {
   process.env.PI_SKIP_VERSION_CHECK = "1";
   // /share and /bug upload to pi's gateway; they are removed below, and this points them at nothing.
   process.env.PI_RADIUS_GATEWAY = "http://127.0.0.1:9";
-  exactWordDiff();
+  swapPiImports();
   prepared = true;
 }
 

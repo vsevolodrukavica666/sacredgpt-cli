@@ -267,7 +267,7 @@ export function registerAsk(pi: ExtensionAPI, waiting: Waiting): void {
     renderCall: (args: {questions?: unknown}, theme) => ({
       render: (width: number) => {
         const headers = Array.isArray(args.questions) ? args.questions.map((q: {header?: unknown; question?: unknown}) => oneLine(q?.header) || oneLine(q?.question)) : [];
-        return [truncateToWidth(theme.fg("toolTitle", theme.bold("questions ")) + theme.fg("muted", headers.join(" · ")), width)];
+        return [truncateToWidth(theme.fg("toolTitle", theme.bold(`${t("askTitle")} `)) + theme.fg("muted", headers.join(" · ")), width)];
       },
       invalidate() {},
     }),

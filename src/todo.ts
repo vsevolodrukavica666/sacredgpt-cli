@@ -2,6 +2,7 @@
 import type {ExtensionAPI} from "@earendil-works/pi-coding-agent";
 import {truncateToWidth} from "@earendil-works/pi-tui";
 import {oneLine} from "./ask.ts";
+import {t} from "./i18n.ts";
 
 export type Todo = {text: string; status: "pending" | "in_progress" | "done"};
 
@@ -70,7 +71,7 @@ export function registerTodo(pi: ExtensionAPI): void {
       return {content: [{type: "text" as const, text: `Plan shown: ${done} of ${items.length} steps done.`}], details: items};
     },
     // Plain components, as in agents.ts: one line per step, cut to the width.
-    renderCall: (args: {items?: unknown[]}, theme) => ({render: () => [theme.fg("toolTitle", theme.bold("plan ")) + theme.fg("muted", `${args.items?.length ?? 0} steps`)], invalidate() {}}),
+    renderCall: (args: {items?: unknown[]}, theme) => ({render: () => [theme.fg("toolTitle", theme.bold(`${t("todoTitle")} `)) + theme.fg("muted", t("todoSteps", args.items?.length ?? 0))], invalidate() {}}),
     renderResult: (result, _options, theme) => {
       const items = (result.details ?? []) as Todo[];
       return {
