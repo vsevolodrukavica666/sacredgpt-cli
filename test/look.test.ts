@@ -191,7 +191,7 @@ test("the plan is a card of the side panel and only known statuses and real step
 test("the files card shows the newest changes first, with the end of a long path", () => {
   const files = [
     {path: "README.md", added: 3, removed: 0},
-    {path: "src/services/a/very/deep/folder/with/a-long-name.ts", added: 1200, removed: 45},
+    {path: "src\\services\\a\\very\\deep\\folder\\with\\a-long-name.ts", added: 1200, removed: 45},
   ];
   const lines = panel.panelLines({model: "Apostate", session: {answers: 0, input: 0, output: 0}, agents: [], files}, theme, plain, 99);
   for (const line of lines) assert.equal(visibleWidth(line), panel.PANEL_WIDTH, line);

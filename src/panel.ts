@@ -129,8 +129,9 @@ export function panelLines(state: PanelState, theme: Theme, paint: Tone, rows: n
     for (const file of files.slice(-5).reverse()) {
       const counts = `+${short(file.added)} −${short(file.removed)}`;
       const room = INNER - counts.length - 1;
-      // The end of a path says the most: the file's name.
-      const name = visibleWidth(file.path) > room ? `…${[...file.path].slice(-(room - 1)).join("")}` : file.path;
+      // Forward slashes on Windows too. The end of a path says the most: the file's name.
+      const path = file.path.replace(/\\/g, "/");
+      const name = visibleWidth(path) > room ? `…${[...path].slice(-(room - 1)).join("")}` : path;
       row([muted, name], [plain, " ".repeat(Math.max(1, INNER - visibleWidth(name) - counts.length))], [(text) => theme.fg("toolDiffAdded", text), `+${short(file.added)}`], [plain, " "], [(text) => theme.fg("toolDiffRemoved", text), `−${short(file.removed)}`]);
     }
   }

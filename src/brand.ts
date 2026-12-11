@@ -42,6 +42,8 @@
 //      then codeBlockBorder("```") once per code block: code blocks get a gutter and a language tab.
 //  16. CustomEditor (pi-tui Editor) render returning [top rule, renderedVisibleLineCount text rows, bottom rule,
 //      autocomplete rows...], borderColor, and handleMouse(event) with x and width: the editor is drawn in a box.
+//  17. dist/modes/interactive/components/diff.js importing "diff" and calling Diff.diffWords for a changed line.
+import {registerHooks} from "node:module";
 import {existsSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync} from "node:fs";
 import {homedir} from "node:os";
 import {dirname, join} from "node:path";
@@ -75,6 +77,22 @@ export const ownSettings = {rows: (): SettingRow[] => [], change: (_id: string, 
 /** When the current request started; extension.ts sets it, the line under a finished answer reads it. */
 export const turn = {since: 0};
 export const side = {available: false, reserve: (_columns: number): number => 0, rows: (): number => 0};
+
+/**
+ * pi's edit card diffs a changed line with diffWords, which takes the spaces of a shared run from the new line:
+ * "TAX;" turned into "TAX ;" in the removed row. Its import of "diff" gets the same module with the exact word diff.
+ */
+export function exactWordDiff(): void {
+  registerHooks({
+    resolve(specifier, context, next) {
+      const found = next(specifier, context);
+      if (specifier !== "diff" || !context.parentURL?.endsWith("/dist/modes/interactive/components/diff.js")) return found;
+      const real = JSON.stringify(found.url);
+      const source = `export * from ${real}; export {diffWordsWithSpace as diffWords} from ${real};`;
+      return {url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true};
+    },
+  });
+}
 
 let prepared = false;
 /**
@@ -111,6 +129,7 @@ export function prepare(): void {
   process.env.PI_SKIP_VERSION_CHECK = "1";
   // /share and /bug upload to pi's gateway; they are removed below, and this points them at nothing.
   process.env.PI_RADIUS_GATEWAY = "http://127.0.0.1:9";
+  exactWordDiff();
   prepared = true;
 }
 
