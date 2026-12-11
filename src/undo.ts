@@ -25,6 +25,8 @@ function git(dir: string, cwd: string, args: string[], input?: string, timeout =
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => (out += chunk));
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => (err = (err + chunk).slice(-2000)));
     child.on("error", fail);
+    // git may exit before it reads its input (EPIPE); its exit code below says how it went.
+    child.stdin.on("error", () => {});
     child.on("close", (code) => (code === 0 ? done(out) : fail(new Error(err.trim() || `git exited with ${code}`))));
     child.stdin.end(input ?? "");
   });
