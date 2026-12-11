@@ -1,0 +1,41 @@
+{
+  "name": "sacredgpt",
+  "version": "0.1.0",
+  "description": "SacredGPT TUI: a terminal coding agent",
+  "homepage": "https://sacredgpt.pro/tui",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vsevolodrukavica666/sacredgpt-cli.git"
+  },
+  "type": "module",
+  "bin": {
+    "sacredgpt": "bin/sacredgpt.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "themes",
+    "README.md",
+    "README.ru.md",
+    "LICENSE"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test test/*.test.ts",
+    "smoke": "tsc && node scripts/smoke.mjs",
+    "prepack": "tsc"
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.9.0",
+    "@earendil-works/pi-ai": "1.9.0",
+    "@earendil-works/pi-tui": "1.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "5.9.3"
+  }
+}
