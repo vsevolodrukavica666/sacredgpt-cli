@@ -2,6 +2,10 @@
 
 A coding agent for your terminal, powered by [SacredGPT](https://sacredgpt.pro). It reads your code, edits files and runs commands, and asks before every change.
 
+[![npm](https://img.shields.io/npm/v/sacredgpt)](https://www.npmjs.com/package/sacredgpt) [![licence](https://img.shields.io/npm/l/sacredgpt)](https://github.com/vsevolodrukavica666/sacredgpt-cli/blob/main/LICENSE)
+
+<img src="https://raw.githubusercontent.com/vsevolodrukavica666/sacredgpt-cli/main/.github/assets/work.png" width="900" alt="The end of a small job: an edit card with a diff, the test run, the finished checklist, the answer line with time and speed, and the side panel with context, plan, files, quota and session">
+
 Русская версия: [README.ru.md](README.ru.md).
 
 The command is `sacredgpt`. It is built on [pi](https://pi.dev) (`@earendil-works/pi-coding-agent`, MIT licence): pi provides the agent loop, the tools and the terminal interface, and this package adds SacredGPT login, models, limits and safety defaults on top. See [Built on pi](#built-on-pi).
@@ -94,6 +98,8 @@ The agent can look things up: `web_search` searches the web and `web_fetch` read
 
 Every shell command, every file change and every new web site asks first. A file change shows what it changes: the lines that go and the lines that come.
 
+<img src="https://raw.githubusercontent.com/vsevolodrukavica666/sacredgpt-cli/main/.github/assets/confirm.png" width="900" alt="The Change this file? dialog with the diff of the edit and the choices: allow once, allow file changes until exit, deny">
+
 Shell commands that only read run without a question: `ls`, `pwd`, `cat`, `head`, `tail`, `wc`, `grep` (not `-r`: it would read `.env` and keys; `rg` skips hidden and ignored files), `rg`, `find`, `du`, `stat`, `cut`, `echo`, `which`, alone or joined with `|`, `&&` and `||`, and only with the options that just read (each program has its list; `ls -la`, `rg -n`, `head -n 20` and the like). Anything else asks as before: other programs (`git` too, since a repository's own settings can make even `git status` run a program), any option not on the list, redirections, `$`, backquotes, `;`, `~`, globs outside quotes, files with secrets, device files, network paths, `..` after a folder name, and anything inside `~/.sacredgpt`. A search through a whole folder (the agent's search tool or `rg`) can still show matching lines of a key file that is neither hidden nor in `.gitignore`.
 
 - **Allow once**
@@ -106,6 +112,8 @@ Reading files does not ask, except files that usually hold passwords and keys (`
 One place is closed to the agent's file tools whatever the mode: `sacredgpt`'s own folder `~/.sacredgpt`, where the key and the session history live. Reading, listing, searching and writing there are refused, and so is a search started from a folder above it (your home folder, for example). The only exception is `~/.sacredgpt/agent/skills`, where your own skills are. A shell command can still reach the folder; it asks first, like any command.
 
 Plan mode (`/plan <task>`, or `/plan` and then the task) is the opposite of bypass: nothing changes until you approve. The agent reads the code it needs, then interviews you in rounds with the question form (every decision that is yours, its recommendation first; facts it finds itself), then writes a spec: the goal, the decisions, the changes file by file, what is left out, how it will be checked, the risks. You approve it in one step: start with project file changes not asking, start with every change asking, or keep planning and type what to change. On a yes the spec's steps become the plan in the side panel and the work starts. `/plan` again also leaves the mode.
+
+<img src="https://raw.githubusercontent.com/vsevolodrukavica666/sacredgpt-cli/main/.github/assets/plan-spec.png" width="900" alt="Plan mode: the answers to the question form, then the spec with the goal, decisions, changes file by file, what is left out, the check, the risks and the steps">
 
 Bypass mode turns the questions off: start with `--bypass-confirmations`, or type `/bypass` in the chat (`/bypass off` turns them back on). While it is on, the footer says `BYPASS: no confirmations`.
 
