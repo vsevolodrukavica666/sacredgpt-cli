@@ -17,7 +17,8 @@
 //      showSettingsSelector -> showSelector -> component.getSettingsList().items/filteredItems.
 //      InteractiveMode.prototype.init, renderer.mode, documentContainer and transcriptScrollView:
 //      the transcript is narrowed there to leave room for the side panel, as tall as the transcript.
-//      ui.terminal.setTitle and updateTerminalTitle, same place: the window title gets the product name.
+//      updateTerminalTitle and showSessionSelector: topic-first tabs, active-session rename and the
+//      SessionSelectorComponent layout and list methods used by session-picker.ts.
 //   5. registerProvider(id, {models: []}) emptying a built-in provider (used in extension.ts).
 //   6. Model `headers` beating pi's own User-Agent (used in extension.ts).
 //   7. The exact prompt strings in renamePrompt().
@@ -57,6 +58,8 @@ import {PI_WORDS_RU, RU, t} from "./i18n.ts";
 import {modelName} from "./gateway.ts";
 import {band, dark, fit, gold, LOOKING_TOOLS, PALETTE, short, tintDiff, tokensPerSecond, toolRow} from "./look.ts";
 import {thinkingLabel} from "./thinking.ts";
+import {installSessionPicker} from "./session-picker.ts";
+import {tabTitle} from "./session-titles.ts";
 
 const readJson = (path: string) => JSON.parse(readFileSync(path, "utf8"));
 
@@ -529,6 +532,7 @@ export async function runPi(argv: string[], factory: ExtensionFactory): Promise<
   // while the user has not set an indent of their own.
   const markdownTheme = proto.getMarkdownThemeWithSettings;
   const {theme} = await deep("modes", "interactive", "theme", "theme.js");
+  installSessionPicker(pi.SessionSelectorComponent, RU, (color, text) => theme.fg(color, text));
   patch("getMarkdownThemeWithSettings", function () {
     const md = markdownTheme.call(this);
     if (!dark(theme) || md.codeBlockIndent !== "  ") return md;
@@ -545,18 +549,33 @@ export async function runPi(argv: string[], factory: ExtensionFactory): Promise<
     };
   });
 
+  patch("updateTerminalTitle", function () {
+    this.ui.terminal.setTitle(tabTitle(this.sessionManager));
+  });
+  // Ctrl+R normally opens a second file handle, so renaming the current row would leave its tab stale.
+  const sessions = proto.showSessionSelector;
+  patch("showSessionSelector", function () {
+    const show = this.showSelector;
+    this.showSelector = (create: (done: () => void) => {component: any}) =>
+      show.call(this, (done: () => void) => {
+        const made = create(done);
+        const rename = made.component.renameSession;
+        if (rename) made.component.renameSession = (path: string, name: string) =>
+          path === this.sessionManager.getSessionFile() ? this.session.setSessionName(name) : rename(path, name);
+        return made;
+      });
+    try {
+      return sessions.call(this);
+    } finally {
+      delete this.showSelector;
+    }
+  });
+
   // The transcript is drawn narrower, so the side panel (an overlay on the right, see extension.ts) covers nothing.
   const init = proto.init;
   if (typeof init !== "function") throw new Error("pi changed: InteractiveMode.init is gone");
   proto.init = async function (this: any) {
     await init.call(this);
-    // pi titles the window with the package name ("sacredgpt - folder"); the product has a proper one.
-    const terminal = this.ui?.terminal;
-    if (typeof terminal?.setTitle === "function") {
-      const setTitle = terminal.setTitle.bind(terminal);
-      terminal.setTitle = (title: string) => setTitle(title.startsWith("sacredgpt") ? `SacredGPT TUI${title.slice(9)}` : title);
-      this.updateTerminalTitle?.();
-    }
     const transcript = this.documentContainer;
     // The scrollback renderer has no fixed right edge to dock a panel to.
     if (side.available || this.renderer?.mode !== "fullscreen" || typeof transcript?.render !== "function") return;

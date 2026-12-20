@@ -78,6 +78,9 @@ Options:
   -h, --help                     this help
 
 In the chat: /login, /logout, /model, /plan, /undo, /diff, /init, /review, /commit, /btw, /remember, /bg, /image, /hooks, /subagents, /bypass, /new, /resume, /export, /quit.
+Sessions get a short title in the tab and /resume. Use /name <title> to override it.
+In /resume, Ctrl+R renames a session. Delete or Ctrl+D asks before deleting it. Esc cancels.
+Global npm installs update in the background. Restart to use the update. Turn this off in /settings.
 Open /permissions or /settings → Permissions (Bypass) and choose “Bypass permissions” to skip tool confirmations until exit. /bypass off restores them.
 
 Environment:
@@ -108,6 +111,9 @@ Plans and limits: {0}`,
   -h, --help                     эта справка
 
 В чате: /login, /logout, /model, /plan, /undo, /diff, /init, /review, /commit, /btw, /remember, /bg, /image, /hooks, /subagents, /bypass, /new, /resume, /export, /quit.
+Короткая тема видна во вкладке и в /resume. Своё название можно задать командой /name <название>.
+В /resume нажмите Ctrl+R для переименования или Delete / Ctrl+D для удаления. Enter подтверждает, Esc отменяет.
+Глобальная npm-установка обновляется в фоне. Новая версия заработает после перезапуска. Отключить можно в /settings.
 В /permissions или /settings → Подтверждения (Bypass) выберите «Bypass permissions — без подтверждений». Режим действует до выхода. /bypass off вернёт подтверждения.
 
 Переменные окружения:
@@ -237,8 +243,8 @@ Plans and limits: {0}`,
   setPanelHint: ["Context, plan, quota and subagents on the right of a wide terminal. /panel changes it for this session only.", "Контекст, план, квота и субагенты справа в широком терминале. /panel меняет это только на текущую сессию."],
   setNotify: ["Notify when done", "Уведомлять о конце работы"],
   setNotifyHint: ["A notification with a bell after a long run, and progress on the terminal tab.", "Уведомление со звуком после долгой работы и прогресс на вкладке терминала."],
-  setUpdate: ["Check for updates", "Проверять обновления"],
-  setUpdateHint: ["Once a day at start, ask npm whether a newer version is out.", "Раз в день при запуске спрашивать npm, нет ли новой версии."],
+  setUpdate: ["Automatic updates", "Автообновление CLI"],
+  setUpdateHint: ["At startup, check npm once a day. Update global npm installs in the background. Restart to use the new version.", "При запуске раз в день проверять npm. Глобальную установку обновлять в фоне. Новая версия заработает после перезапуска."],
   setLanguage: ["Language", "Язык"],
   setLanguageHint: ["The language of the interface; the agent answers in the language you write in. Applies from the next start.", "Язык интерфейса; агент отвечает на том языке, на котором вы пишете. Действует со следующего запуска."],
   langAuto: ["As in the system", "Как в системе"],
@@ -296,6 +302,11 @@ Plans and limits: {0}`,
   exitUnderMinute: ["under a minute", "меньше минуты"],
   exitFiles: ["files changed: {0} (+{1} −{2})", "изменено файлов: {0} (+{1} −{2})"],
   updateAvailable: ["SacredGPT TUI {0} is out (you have {1}): npm i -g sacredgpt@latest", "Вышел SacredGPT TUI {0} (у вас {1}): npm i -g sacredgpt@latest"],
+  updateInstalled: ["SacredGPT {0} installed. Your session is still running. Restart the CLI when ready.", "SacredGPT {0} установлен. Сессия продолжается. Перезапусти CLI, когда будет удобно."],
+  sessionUntitled: ["New session", "Новая сессия"],
+  sessionReview: ["Review changes", "Проверка изменений"],
+  sessionCommit: ["Commit changes", "Коммит изменений"],
+  sessionInit: ["Project instructions · AGENTS.md", "Инструкции проекта · AGENTS.md"],
   rememberFailed: ["Could not write the note: {0}", "Не получилось записать заметку: {0}"],
   tipBackground: ["Ask the agent to start the dev server: it runs in the background, the agent reads its output, and it stops when you quit", "Попросите агента поднять dev-сервер: он пойдёт в фоне, агент сам читает его вывод, а при выходе всё гасится"],
   tipRemember: ["/remember <note> keeps a rule in AGENTS.md: the agent follows it now and in every later session", "/remember <заметка> запишет правило в AGENTS.md: агент учтёт его сейчас и во всех следующих сессиях"],

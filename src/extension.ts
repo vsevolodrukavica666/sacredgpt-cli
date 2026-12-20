@@ -16,7 +16,8 @@ import {ASK_NOTIFY_MS, LONG_RUN_MS, notifyDone, notifyOn, progress, TITLE_FRAMES
 import {createRewind} from "./undo.ts";
 import {rememberNote} from "./memory.ts";
 import {pastPrompts} from "./history.ts";
-import {newerVersion} from "./update.ts";
+import {installUpdate, newerVersion} from "./update.ts";
+import {currentTopic, promptTopic, tabTitle} from "./session-titles.ts";
 import {onTodosChange, registerTodo, setTodos, todos} from "./todo.ts";
 import {registerWebTools} from "./web.ts";
 import {registerBtw} from "./btw.ts";
@@ -42,6 +43,7 @@ const gateState: GateState = {bypass: false, allowed: new Set(), secretDir: CONF
 const notes: string[] = [];
 /** The update check runs once per process, not again on /new. */
 const update = {asked: false};
+const updatesDisabled = Boolean(process.env.SACREDGPT_NO_UPDATE_CHECK);
 const changedFiles = new Map<string, {added: number; removed: number}>();
 const sizes = new Map<string, {path: string; added: number; removed: number}>();
 const checks = {on: process.env.SACREDGPT_CHECK !== "0", changed: new Set<string>(), rounds: 0, declined: new Set<string>()};
@@ -110,7 +112,7 @@ function applyPrefs(): void {
   if (typeof prefs.check === "boolean") checks.on = prefs.check;
   if (typeof prefs.panel === "boolean") panel.on = prefs.panel;
   if (typeof prefs.notify === "boolean") process.env.SACREDGPT_NOTIFY = prefs.notify ? "1" : "0";
-  if (prefs.updateCheck === true) delete process.env.SACREDGPT_NO_UPDATE_CHECK;
+  if (!updatesDisabled && prefs.updateCheck === true) delete process.env.SACREDGPT_NO_UPDATE_CHECK;
   if (prefs.updateCheck === false) process.env.SACREDGPT_NO_UPDATE_CHECK = "1";
 }
 
@@ -329,8 +331,7 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
   // From a request until pi has nothing left to do: a spinner in the title and a progress mark on the tab.
   const busy = {since: 0, spin: undefined as NodeJS.Timeout | undefined};
   const title = (ctx: ExtensionContext, frame = "") => {
-    const name = pi.getSessionName();
-    ctx.ui.setTitle(`${frame ? `${frame} ` : ""}SacredGPT TUI - ${name ? `${name} - ` : ""}${basename(ctx.cwd)}`);
+    ctx.ui.setTitle(tabTitle(ctx.sessionManager, frame));
   };
   const idle = (ctx?: ExtensionContext) => {
     clearInterval(busy.spin);
@@ -469,11 +470,16 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
     if (welcome) ctx.ui.notify(welcome, "info");
     welcome = "";
     if (gateState.bypass) ctx.ui.notify(`${t("bypassOn")}\n${t("permissionsRisk")}`, "warning");
-    if (!update.asked) {
+    if (!update.asked && !process.env.SACREDGPT_SUBAGENT && !process.env.SACREDGPT_NO_UPDATE_CHECK) {
       update.asked = true;
       // The answer can come after /new or /resume, when this ctx is no longer usable: then the line is skipped.
       void newerVersion(VERSION, join(CONFIG_DIR, "update.json"))
-        .then((latest) => latest && ctx.ui.notify(t("updateAvailable", latest, VERSION), "info"))
+        .then(async latest => {
+          if (!latest || process.env.SACREDGPT_NO_UPDATE_CHECK) return;
+          const result = await installUpdate(latest, CONFIG_DIR);
+          if (result === "installed") ctx.ui.notify(t("updateInstalled", latest), "info");
+          if (result === "manual") ctx.ui.notify(t("updateAvailable", latest, VERSION), "info");
+        })
         .catch(() => {});
     }
     rewind.tidy(ctx.cwd);
@@ -633,6 +639,11 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
   pi.on("before_agent_start", (event, ctx) => {
     if (ctx.mode !== "tui" || process.env.SACREDGPT_SUBAGENT) return;
     if (event.messageType === "user") {
+      if (!pi.getSessionName()) {
+        const topic = currentTopic(ctx.sessionManager) ?? promptTopic(event.prompt);
+        if (topic) pi.setSessionName(topic);
+      }
+      title(ctx);
       snapshot = rewind.take(ctx.cwd, event.prompt ?? "");
       checks.rounds = 0;
     }
