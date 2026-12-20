@@ -1,4 +1,4 @@
-// The "todo" tool: the model keeps its plan in a checklist the user sees in the transcript and the side panel.
+// The "todo" tool keeps the user's task list current in the side panel.
 import type {ExtensionAPI} from "@earendil-works/pi-coding-agent";
 import {truncateToWidth} from "@earendil-works/pi-tui";
 import {oneLine} from "./ask.ts";
@@ -32,6 +32,21 @@ export function cleanTodos(items: unknown): Todo[] {
     }))
     .filter((item) => item.text)
     .slice(0, MAX);
+}
+
+/** A stopped or resumed chat has no running step. Never mark unfinished work as done. */
+export function pausedTodos(items: Todo[]): Todo[] {
+  return items.map(item => item.status === "in_progress" ? {...item, status: "pending"} : item);
+}
+
+/** Restore the last checklist from this request, without reviving a previous request's plan. */
+export function lastTodos(branch: {type: string; message?: {role: string; toolName?: string; isError?: boolean; details?: unknown}}[]): Todo[] {
+  for (let i = branch.length - 1; i >= 0; i--) {
+    const message = branch[i].message;
+    if (message?.role === "user") break;
+    if (message?.role === "toolResult" && message.toolName === "todo" && !message.isError) return pausedTodos(cleanTodos(message.details));
+  }
+  return [];
 }
 
 export function registerTodo(pi: ExtensionAPI): void {

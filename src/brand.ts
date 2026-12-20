@@ -76,6 +76,8 @@ const deep = (...path: string[]) => import(pathToFileURL(join(piDir, "dist", ...
 
 /** Our own rows at the top of /settings; extension.ts fills them in and handles their changes. */
 export const ownSettings = {rows: (): SettingItem[] => [], change: (_id: string, _value: string): void => {}};
+/** A display preference only. Keep the tool results in the session so the user can reveal them at any time. */
+export const commandView = {show: false, invalidate: () => {}};
 /** The side panel's seat. `reserve` says how many columns the transcript gives up at a given width (extension.ts sets it), `rows` how tall the transcript is. */
 /** When the current request started; extension.ts sets it, the line under a finished answer reads it. */
 export const turn = {since: 0};
@@ -301,6 +303,11 @@ async function drawTools(pi: any): Promise<void> {
   tool.render = function (this: any, width: number) {
     this.drawn = "pi";
     if (this.argsPending) this.updateDisplay();
+    // Plans awaiting approval, questions and generated images are part of the conversation.
+    if (!commandView.show && !["plan_ready", "ask_user", "image"].includes(this.toolName)) {
+      if (!this.isPartial && this.result?.isError) return [fit(width, [[(s) => theme.fg("warning", s), ` ⚠ ${t("workFailed")}`]])];
+      return [];
+    }
     // Images and anything this patch does not understand are drawn as pi draws them.
     if (this.hideComponent || this.imageComponents?.length || !("args" in this) || width < 10) return render.call(this, width);
     const failed = Boolean(this.result?.isError);
@@ -362,7 +369,8 @@ async function drawAnswers(pi: any): Promise<void> {
   assistant.updateContent = function (this: any, message: any, isStreaming = this.isStreaming) {
     const blocks: any[] = Array.isArray(message?.content) ? message.content : [];
     const first = blocks.findIndex((block) => block?.type === "thinking" && block.thinking?.trim());
-    if (first >= 0) {
+    if (!commandView.show) this.hiddenThinkingLabel = "";
+    else if (first >= 0) {
       const now = Date.now();
       const answering = blocks.slice(first).some((block) => (block?.type === "text" && block.text?.trim()) || block?.type === "toolCall");
       const active = Boolean(isStreaming) && !answering;
@@ -576,6 +584,8 @@ export async function runPi(argv: string[], factory: ExtensionFactory): Promise<
   if (typeof init !== "function") throw new Error("pi changed: InteractiveMode.init is gone");
   proto.init = async function (this: any) {
     await init.call(this);
+    // Pi builds the collapsed thinking labels when it receives a message, before render().
+    commandView.invalidate = () => this.chatContainer.invalidate();
     const transcript = this.documentContainer;
     // The scrollback renderer has no fixed right edge to dock a panel to.
     if (side.available || this.renderer?.mode !== "fullscreen" || typeof transcript?.render !== "function") return;

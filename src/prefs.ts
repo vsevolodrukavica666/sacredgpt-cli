@@ -2,7 +2,7 @@
 import {mkdirSync, readFileSync, writeFileSync} from "node:fs";
 import {dirname} from "node:path";
 
-export type Prefs = {check?: boolean; panel?: boolean; notify?: boolean; updateCheck?: boolean; subagentModel?: string; language?: "en" | "ru"; thinking?: "off" | "low" | "medium" | "high"};
+export type Prefs = {check?: boolean; panel?: boolean; showCommands?: boolean; notify?: boolean; updateCheck?: boolean; subagentModel?: string; language?: "en" | "ru"; thinking?: "off" | "low" | "medium" | "high"};
 
 /** The settings in `file`; a missing or broken file is no settings. */
 export function readPrefs(file: string): Prefs {

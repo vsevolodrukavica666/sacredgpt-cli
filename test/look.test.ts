@@ -182,10 +182,51 @@ test("the plan is a card of the side panel and only known statuses and real step
   const lines = panel.panelLines({model: "Apostate", session: {answers: 0, input: 0, output: 0}, agents: [], todos}, theme, plain, 99);
   for (const line of lines) assert.equal(visibleWidth(line), panel.PANEL_WIDTH, line);
   const text = lines.join("\n");
-  assert.match(text, /PLAN +1\/3/);
+  assert.match(text, /TASKS +1\/3/);
   assert.match(text, /✓ read the code/);
   assert.match(text, /▸ write the fix/);
   assert.match(text, /○ run tests/);
+});
+
+test("a short panel shows the real activity and the active task ahead of earlier pending steps", async () => {
+  const {cleanTodos} = await import("../src/todo.ts");
+  const todos = cleanTodos([
+    {text: "read the code", status: "done"},
+    ...Array.from({length: 9}, (_, index) => ({text: `pending ${index + 1}`, status: "pending"})),
+    {text: "run the checks", status: "in_progress"},
+  ]);
+  const state = {
+    model: "Apostate",
+    activity: "Running tests",
+    context: {window: 1000, system: 100, you: 100, answers: 100, tools: 100},
+    session: {answers: 1, input: 1, output: 1},
+    agents: [], todos,
+  };
+  for (const height of [3, 4]) {
+    const lines = panel.panelLines(state, theme, plain, height);
+    assert.equal(lines.length, height);
+    assert.match(lines.join("\n"), /NOW[\s\S]*Running tests[\s\S]*TASKS +1\/11[\s\S]*▸ run the checks/);
+    for (const line of lines) assert.equal(visibleWidth(line), panel.PANEL_WIDTH, line);
+  }
+  const withoutTasks = panel.panelLines({...state, todos: []}, theme, plain, 20).join("\n");
+  assert.match(withoutTasks, /NOW[\s\S]*Running tests[\s\S]*CONTEXT[\s\S]*QUOTA[\s\S]*SESSION/);
+  assert.doesNotMatch(withoutTasks, /TASKS/);
+});
+
+test("long tasks wrap to two cell-sized rows when there is room", () => {
+  const state: import("../src/panel.ts").PanelState = {
+    model: "Apostate",
+    session: {answers: 0, input: 0, output: 0},
+    agents: [],
+    todos: [{text: "界".repeat(30), status: "in_progress"}],
+  };
+  const tight = panel.panelLines(state, theme, plain, 2);
+  assert.match(tight[1], /▸ 界{12}…/u);
+  const roomy = panel.panelLines(state, theme, plain, 20);
+  assert.match(roomy[1], /▸ 界{13}/u);
+  assert.match(roomy[2], /   界{12}…/u);
+  assert.match(roomy.join("\n"), /TASKS[\s\S]*QUOTA[\s\S]*SESSION/);
+  for (const line of [...tight, ...roomy]) assert.equal(visibleWidth(line), panel.PANEL_WIDTH, line);
 });
 
 test("the files card shows the newest changes first, with the end of a long path", () => {

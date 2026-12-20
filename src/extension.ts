@@ -2,11 +2,12 @@
 // gateway errors, login commands.
 import {basename, join, relative as relativePath, resolve as resolvePath} from "node:path";
 import type {ExtensionAPI, ExtensionContext} from "@earendil-works/pi-coding-agent";
-import {CONFIG_DIR, deleteKey, ownSettings, PROVIDER, readKey, renamePrompt, saveKey, side, toolPathResolver, turn, VERSION} from "./brand.ts";
+import {commandView, CONFIG_DIR, deleteKey, ownSettings, PROVIDER, readKey, renamePrompt, saveKey, side, toolPathResolver, turn, VERSION} from "./brand.ts";
+import {briefActivity} from "./activity.ts";
 import {changeSize, DIFF_ADD, DIFF_DEL, gate, isRemembered, LOOP, loopGuard, nextMode, NO_UI, quietRead, readTarget, remember, type GateState} from "./gate.ts";
 import {AUTO, BASE_URL, exhausted, fetchUsage, formatGatewayError, isQuotaError, KEYS_URL, MODELS, modelName, parseGatewayError, pickFallback, quotaLine, quotaWindows, recoveryAt, type Usage} from "./gateway.ts";
 import {t, when} from "./i18n.ts";
-import {activity, band, bar, dark, fit, header, PALETTE, percent, type Seg, short, statusLines, tokensPerSecond, tone, workingFrames} from "./look.ts";
+import {activity, band, bar, clip, dark, fit, header, PALETTE, percent, type Seg, short, statusLines, tokensPerSecond, tone, workingFrames} from "./look.ts";
 import {login} from "./login.ts";
 import {agentRuns, agentTypes, chosenModel, kindsPrompt, modelOf, onAgentsChange, registerAgents} from "./agents.ts";
 import {readPrefs, writePref} from "./prefs.ts";
@@ -18,7 +19,7 @@ import {rememberNote} from "./memory.ts";
 import {pastPrompts} from "./history.ts";
 import {installUpdate, newerVersion} from "./update.ts";
 import {currentTopic, promptTopic, tabTitle} from "./session-titles.ts";
-import {onTodosChange, registerTodo, setTodos, todos} from "./todo.ts";
+import {lastTodos, onTodosChange, pausedTodos, registerTodo, setTodos, todos} from "./todo.ts";
 import {registerWebTools} from "./web.ts";
 import {registerBtw} from "./btw.ts";
 import {registerAsk} from "./ask.ts";
@@ -81,7 +82,7 @@ export const WORK_STYLE = [
   "- Comments say why, not what, and only where the code cannot show it.",
   "- Report plainly and briefly. End finished work with one or two lines on what you did not do or did not check, and any risk the user should know.",
 ].join("\n");
-const TIPS = ["tipModes", "tipAsk", "tipBtw", "tipCommit", "tipHistory", "tipBackground", "tipRemember", "tipReview", "tipQueue", "tipDiff", "tipInit", "tipUndo", "tipPlan", "tipPanel", "tipAgents", "tipLsp", "tipImageGen", "tipCheck", "tipSkills", "tipAlways", "tipCompact", "tipImage"] as const;
+const TIPS = ["tipModes", "tipAsk", "tipBtw", "tipCommit", "tipHistory", "tipBackground", "tipRemember", "tipReview", "tipQueue", "tipDiff", "tipInit", "tipUndo", "tipPlan", "tipPanel", "tipCommands", "tipAgents", "tipLsp", "tipImageGen", "tipCheck", "tipSkills", "tipAlways", "tipCompact", "tipImage"] as const;
 /**
  * Whether pi had a reason to ask about trusting a folder when the chat started there. pi decides once per folder, so
  * files that appear later (a git clone or checkout into it) were never part of what the user agreed to.
@@ -109,6 +110,7 @@ const LANGUAGES: Record<string, string> = {en: "English", ru: "Русский"};
 /** Saved settings beat the environment; notifications and the update check read the environment, so they get it there. */
 function applyPrefs(): void {
   const prefs = readPrefs(PREFS);
+  commandView.show = prefs.showCommands === true;
   if (typeof prefs.check === "boolean") checks.on = prefs.check;
   if (typeof prefs.panel === "boolean") panel.on = prefs.panel;
   if (typeof prefs.notify === "boolean") process.env.SACREDGPT_NOTIFY = prefs.notify ? "1" : "0";
@@ -168,6 +170,13 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
   };
   // The other rows in /settings are saved and take effect at once.
   const onOff = ["true", "false"];
+  const setCommands = (show: boolean) => {
+    writePref(PREFS, "showCommands", show);
+    commandView.show = show;
+    commandView.invalidate();
+    refreshWork();
+    rerender();
+  };
   const thinkingName = (level: Thinking) => t(`thinking${level[0].toUpperCase()}${level.slice(1)}` as "thinkingOff");
   const thinking = (): Thinking => readPrefs(PREFS).thinking ?? DEFAULT_THINKING;
   /** The level from /settings, for the models that reason; pi keeps a level per session, so it is set at every start and model change. */
@@ -179,6 +188,7 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
       id: "sacredgpt-permissions", label: t("permissionsLabel"), description: t("permissionsSetting"), currentValue: gateState.bypass ? bypassMode : askMode,
       submenu: (_value, done) => new ExtensionSelectorComponent(...permissionMenu(), done, () => done()),
     },
+    {id: "sacredgpt-commands", label: t("setCommands"), description: t("setCommandsHint"), currentValue: t(commandView.show ? "commandsYes" : "commandsNo"), values: [t("commandsNo"), t("commandsYes")]},
     {id: "sacredgpt-check", label: t("setCheck"), description: t("setCheckHint"), currentValue: String(checks.on), values: onOff},
     {id: "sacredgpt-panel", label: t("setPanel"), description: t("setPanelHint"), currentValue: String(panel.on), values: onOff},
     {id: "sacredgpt-notify", label: t("setNotify"), description: t("setNotifyHint"), currentValue: String(process.env.SACREDGPT_NOTIFY !== "0"), values: onOff},
@@ -189,6 +199,7 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
   ];
   ownSettings.change = (id, value) => {
     if (id === "sacredgpt-permissions") return setBypass(value === bypassMode);
+    if (id === "sacredgpt-commands") return setCommands(value === t("commandsYes"));
     const on = value === "true";
     if (id === "sacredgpt-check") writePref(PREFS, "check", (checks.on = on));
     if (id === "sacredgpt-panel") writePref(PREFS, "panel", (panel.on = on));
@@ -309,25 +320,42 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
     if (rate !== undefined) speed.last = `↓ ${t("tokRate", rate)}`;
   });
 
-  // The second half of the working line: how long, how much has come, what is running now.
-  let work: {since: number; chars: number; doing: string; timer: NodeJS.Timeout} | undefined;
+  // Parallel and nested calls can finish in any order. Keep the latest one still running.
+  const activeTools = new Map<string, {brief: string; detail: string}>();
+  let work: {ctx: ExtensionContext; since: number; chars: number; phase: string; timer: NodeJS.Timeout} | undefined;
+  let waitingForInput = false;
+  let checking = false;
+  const currentAction = (details = false) => {
+    if (waitingForInput) return t("workWaiting");
+    if (checking) return t("checkRunning");
+    const tool = [...activeTools.values()].at(-1);
+    return tool ? (details ? tool.detail : tool.brief) : work?.phase;
+  };
   const workLine = () => {
     if (!work) return "";
     const seconds = Math.floor((Date.now() - work.since) / 1000);
     const clock = seconds < 60 ? t("workingSeconds", seconds) : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-    return [clock, work.chars ? `↓ ${short(work.chars / 4)}` : "", work.doing, t("workingStop")].filter(Boolean).join(" · ");
+    const action = currentAction(commandView.show);
+    if (commandView.show) return [clock, work.chars ? `↓ ${short(work.chars / 4)}` : "", action, t("workingStop")].filter(Boolean).join(" · ");
+    const columns = process.stdout.columns ?? 80;
+    const step = columns < PANEL_MIN_COLUMNS || !side.reserve(columns) ? todos.findIndex(item => item.status === "in_progress") : -1;
+    const task = step >= 0 ? `${step + 1}/${todos.length} ${todos[step].text}` : "";
+    return clip("· " + [action, task, clock, t("workingStop")].filter(Boolean).join(" · "), Math.max(12, columns - 26));
   };
+  const refreshWork = () => work?.ctx.ui.setWorkingMessage(workLine());
   let letSleep = () => {};
   const loops = loopGuard();
   const stopWork = () => {
     clearInterval(work?.timer);
+    activeTools.clear();
+    waitingForInput = false;
     work = undefined;
     letSleep();
   };
 
   const offAgents = onAgentsChange(() => rerender());
   const offJobs = onJobsChange(() => rerender());
-  const offTodos = onTodosChange(() => rerender());
+  const offTodos = onTodosChange(() => { refreshWork(); rerender(); });
   // From a request until pi has nothing left to do: a spinner in the title and a progress mark on the tab.
   const busy = {since: 0, spin: undefined as NodeJS.Timeout | undefined};
   const title = (ctx: ExtensionContext, frame = "") => {
@@ -393,7 +421,7 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
       render: (width: number) => [
         "",
         fit(width - 1, [[(text) => theme.fg("warning", text), ` ▲ ${head}`]]),
-        ...lines.map((line) => fit(width - 1, [[(text) => theme.fg("dim", text), `   ${line}`]])),
+        ...(commandView.show ? lines.map((line) => fit(width - 1, [[(text) => theme.fg("dim", text), `   ${line}`]])) : []),
       ],
       invalidate() {},
     };
@@ -434,15 +462,22 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
     if (ctx.mode !== "tui" || !checks.on || !checks.changed.size || checks.rounds >= 2) return;
     const files = [...checks.changed];
     checks.changed.clear();
+    checking = true;
     ctx.ui.setWorkingMessage(t("checkRunning"));
+    rerender();
     const found = await checkFiles(ctx.cwd, files, ctx.signal, (checker) => allowChecker(ctx, checker)).catch(() => undefined);
+    checking = false;
+    ctx.ui.setWorkingMessage("");
+    rerender();
     if (!found) return;
     checks.rounds++;
     const content = `${t("checkFound", found.tool)}\n\n${found.lines.join("\n")}\n\nFix these errors in the files you changed. If an error is not caused by your change, say so instead of changing unrelated code.`;
     return {entries: [...event.entries, {type: "custom_message", customType: "sacredgpt-check", content, display: true}], continue: true};
   });
   pi.on("agent_settled", (_event, ctx) => {
-    if (ctx.mode !== "tui" || !busy.since) return;
+    if (ctx.mode !== "tui") return;
+    if (todos.some(item => item.status === "in_progress")) setTodos(pausedTodos(todos));
+    if (!busy.since) return;
     const took = Date.now() - busy.since;
     busy.since = 0;
     idle(ctx);
@@ -485,7 +520,7 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
     rewind.tidy(ctx.cwd);
     void checkQuota(ctx);
     setWorking(ctx);
-    setTodos([]);
+    setTodos(lastTodos(ctx.sessionManager.getBranch()));
     notes.length = 0;
     changedFiles.clear();
     sessionSince = Date.now();
@@ -496,7 +531,13 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
       .custom<void>(
         (_tui, theme, _keys, done) => {
           panel.close = () => done();
-          const now = (): PanelState => ({...measured, model: modelName(ctx.model?.id ?? ""), quota: quotaWindows(usage, ctx.model?.id ?? ""), agents: agentRuns, todos, files: [...changedFiles].map(([path, size]) => ({path: relativePath(ctx.cwd, path) || path, ...size})), background: jobs.filter((job) => job.exit === undefined)});
+          const now = (): PanelState => ({
+            ...measured, model: modelName(ctx.model?.id ?? ""), quota: quotaWindows(usage, ctx.model?.id ?? ""),
+            activity: currentAction(), todos,
+            agents: commandView.show ? agentRuns : agentRuns.map(agent => ({...agent, activity: ""})),
+            files: [...changedFiles].map(([path, size]) => ({path: relativePath(ctx.cwd, path) || path, ...size})),
+            background: jobs.filter(job => job.exit === undefined).map(job => ({id: job.id, command: commandView.show ? job.command : t("workBackground")})),
+          });
           // As tall as the transcript at most: below it are the editor, its dialogs and the footer.
           return {invalidate() {}, render: () => panelLines(now(), theme, tone(theme), side.rows())};
         },
@@ -568,13 +609,13 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
     // A finished plan belongs to the previous request.
     if (todos.length && todos.every((item) => item.status === "done")) setTodos([]);
     stopWork();
-    work = {since: Date.now(), chars: 0, doing: "", timer: setInterval(() => ctx.ui.setWorkingMessage(workLine()), 1000)};
+    work = {ctx, since: Date.now(), chars: 0, phase: t("workStart"), timer: setInterval(refreshWork, 1000)};
     work.timer.unref();
     letSleep = keepAwake();
     ctx.ui.setWorkingMessage(workLine());
     measure(ctx);
   });
-  pi.on("message_update", (event, ctx) => {
+  pi.on("message_update", (event) => {
     const update = event.assistantMessageEvent as {type: string; delta?: unknown};
     if (speed.since && typeof update.delta === "string" && update.delta) {
       speed.first ||= Date.now();
@@ -582,22 +623,32 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
     }
     if (!work) return;
     if (typeof update.delta === "string") work.chars += update.delta.length;
-    // While the model reasons, the working line says so; the first word of the answer or a tool call ends it.
-    const reasoning = update.type === "thinking_delta";
-    if (reasoning === (work.doing === t("workThinking"))) return;
-    if (reasoning || update.type === "text_delta" || update.type === "toolcall_start") {
-      work.doing = reasoning ? t("workThinking") : "";
-      ctx.ui.setWorkingMessage(workLine());
+    const phase = update.type === "thinking_delta" ? t("workThinking") : update.type === "text_delta" ? t("workAnswer") : update.type === "toolcall_start" ? t("workPrepare") : undefined;
+    if (phase && phase !== work.phase) {
+      work.phase = phase;
+      refreshWork();
     }
   });
   pi.on("before_provider_request", (event) => stripOldReasoning(event.payload));
-  pi.on("tool_execution_start", (event, ctx) => {
+  pi.on("tool_execution_start", (event) => {
     if (!work) return;
-    work.doing = activity(event.toolName, event.args);
-    ctx.ui.setWorkingMessage(workLine());
+    activeTools.set(event.toolCallId, {brief: briefActivity(event.toolName, event.args), detail: activity(event.toolName, event.args)});
+    refreshWork();
   });
-  pi.on("tool_execution_end", () => {
-    if (work) work.doing = "";
+  pi.on("tool_execution_end", (event) => {
+    if (!work) return;
+    activeTools.delete(event.toolCallId);
+    work.phase = t("workResult");
+    refreshWork();
+  });
+  pi.on("ui_prompt_start", () => {
+    if (!work && !checking) return;
+    waitingForInput = true;
+    refreshWork();
+  });
+  pi.on("ui_prompt_end", () => {
+    waitingForInput = false;
+    refreshWork();
   });
   pi.on("turn_end", (_event, ctx) => {
     if (ctx.mode !== "tui") return;
@@ -688,6 +739,9 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
   pi.on("before_agent_start", async (event, ctx) => ({
     systemPrompt:
       `${renamePrompt(event.systemPrompt)}\n\nAlways answer in the language the user writes in.\n\n${WORK_STYLE}` +
+      (ctx.mode === "tui" && !process.env.SACREDGPT_SUBAGENT
+        ? "\nFor work with several steps, use todo before starting and keep the active step and completed steps current. Use short, plain task names in the user's language. When you discover something important or hit a blocker, briefly tell the user what it means before the next tool call. Avoid narrating routine actions or quoting commands and logs unless requested."
+        : "") +
       (process.env.SACREDGPT_SUBAGENT ? "" : kindsPrompt(await kindsOf(ctx))) +
       (notes.length ? `\n\nThe user has just added these rules to the project instructions; follow them:\n${notes.map((note) => `- ${note}`).join("\n")}` : "") +
       (gateState.plan
@@ -881,6 +935,15 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
   });
   // rerender is set once the screen is up, so it is looked up at call time.
   registerPlanReady(pi, gateState, waiting, () => rerender());
+  pi.registerCommand("commands", {
+    description: t("cmdCommands"),
+    handler: async (args, ctx) => {
+      const action = args.trim();
+      if (!["", "on", "off"].includes(action)) return say(ctx, t("cmdCommands"), "warning");
+      setCommands(action ? action === "on" : !commandView.show);
+      say(ctx, t(commandView.show ? "commandsShown" : "commandsHidden"));
+    },
+  });
   pi.registerCommand("panel", {
     description: t("cmdPanel"),
     handler: async (_args, ctx) => {

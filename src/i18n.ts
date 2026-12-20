@@ -14,7 +14,8 @@ const S = {
   tagline: ["SacredGPT TUI · terminal coding agent", "SacredGPT TUI · агент для кода в терминале"],
   tipUndo: ["/undo puts the files back as they were before any of your requests, shell changes included", "/undo вернёт файлы к состоянию до любого вашего запроса, включая изменения от команд"],
   tipPlan: ["/plan <task>: the agent studies the code, asks you its questions, writes a spec and starts once you approve it", "/plan <задача>: агент изучит код, задаст вопросы, напишет спеку и начнёт, когда вы её одобрите"],
-  tipPanel: ["/panel hides or shows the side panel with the context, the plan and the quota", "/panel прячет и показывает боковую панель с контекстом, планом и квотой"],
+  tipPanel: ["/panel shows or hides the current action and task list on the right", "/panel показывает или скрывает текущее действие и список задач справа"],
+  tipCommands: ["/commands shows or hides the agent’s commands and their output", "/commands показывает или скрывает команды агента и их вывод"],
   tipAgents: ["Ask for several independent things at once: the agent can hand them to parallel subagents", "Просите несколько независимых вещей сразу: агент раздаст их параллельным субагентам"],
   tipImageGen: ["/image <description> draws a picture and saves it in sacredgpt-images/; --wide, --tall, --sacred for our own model", "/image <описание> нарисует картинку и сохранит в sacredgpt-images/; --wide, --tall, --sacred для нашей модели"],
   cmdImage: ["Draw a picture: /image [--wide|--tall] [--sacred] <description>", "Нарисовать картинку: /image [--wide|--tall] [--sacred] <описание>"],
@@ -52,7 +53,33 @@ const S = {
   historyEmpty: ["No earlier requests in this folder yet.", "В этой папке ещё не было запросов."],
   tipHistory: ["Alt+R searches what you asked before in this folder, also in earlier sessions", "Alt+R ищет по вашим прошлым запросам в этой папке, и в прошлых сессиях тоже"],
   filesTitle: ["FILES", "ФАЙЛЫ"],
-  planTitle: ["PLAN", "ПЛАН"],
+  nowTitle: ["NOW", "СЕЙЧАС"],
+  planTitle: ["TASKS", "ЗАДАЧИ"],
+  workStart: ["Reviewing the request", "Разбирает задачу"],
+  workAnswer: ["Writing a reply", "Пишет ответ"],
+  workResult: ["Reviewing results", "Проверяет результат"],
+  workWaiting: ["Waiting for your input", "Ждёт ответа"],
+  workPrepare: ["Preparing the next step", "Готовит следующий шаг"],
+  workRead: ["Reading", "Читает"],
+  workWrite: ["Saving", "Сохраняет"],
+  workEdit: ["Editing", "Правит"],
+  workFile: ["a file", "файл"],
+  workSearch: ["Searching the project", "Ищет в проекте"],
+  workList: ["Checking the folder", "Смотрит содержимое папки"],
+  workCode: ["Examining the code", "Изучает код"],
+  workWeb: ["Searching the web", "Ищет в интернете"],
+  workPage: ["Reading a web page", "Читает страницу"],
+  workCommand: ["Running a command", "Выполняет команду"],
+  workTests: ["Running tests", "Запускает тесты"],
+  workBuild: ["Building the project", "Собирает проект"],
+  workInstall: ["Installing dependencies", "Устанавливает зависимости"],
+  workChanges: ["Checking changes", "Проверяет изменения"],
+  workTodo: ["Updating tasks", "Обновляет список задач"],
+  workAgents: ["Working with subagents", "Работает с помощниками"],
+  workImage: ["Creating an image", "Создаёт изображение"],
+  workBackground: ["Background task", "Фоновая задача"],
+  workOther: ["Using a tool", "Выполняет действие"],
+  workFailed: ["Action failed · /commands on for details", "Действие не выполнено · детали в /commands on"],
   cmdPanel: ["Show or hide the side panel", "Показать или скрыть боковую панель"],
   panelNarrow: ["The side panel needs a terminal at least {0} columns wide.", "Боковой панели нужен терминал шириной от {0} колонок."],
   help: [
@@ -78,6 +105,7 @@ Options:
   -h, --help                     this help
 
 In the chat: /login, /logout, /model, /plan, /undo, /diff, /init, /review, /commit, /btw, /remember, /bg, /image, /hooks, /subagents, /bypass, /new, /resume, /export, /quit.
+Use /commands on to show commands and output, /commands off for short updates. /panel toggles the task list.
 Sessions get a short title in the tab and /resume. Use /name <title> to override it.
 In /resume, Ctrl+R renames a session. Delete or Ctrl+D asks before deleting it. Esc cancels.
 Global npm installs update in the background. Restart to use the update. Turn this off in /settings.
@@ -111,6 +139,7 @@ Plans and limits: {0}`,
   -h, --help                     эта справка
 
 В чате: /login, /logout, /model, /plan, /undo, /diff, /init, /review, /commit, /btw, /remember, /bg, /image, /hooks, /subagents, /bypass, /new, /resume, /export, /quit.
+/commands on показывает команды и вывод, /commands off оставляет краткие сообщения. /panel переключает панель задач.
 Короткая тема видна во вкладке и в /resume. Своё название можно задать командой /name <название>.
 В /resume нажмите Ctrl+R для переименования или Delete / Ctrl+D для удаления. Enter подтверждает, Esc отменяет.
 Глобальная npm-установка обновляется в фоне. Новая версия заработает после перезапуска. Отключить можно в /settings.
@@ -240,7 +269,14 @@ Plans and limits: {0}`,
   setCheck: ["Check changed files", "Проверять изменённые файлы"],
   setCheckHint: ["After an edit the TypeScript, Python, Rust and Go checkers run and the agent fixes what breaks. /check changes it for this session only.", "После правки запускаются проверки TypeScript, Python, Rust и Go, и агент чинит ошибки. /check меняет это только на текущую сессию."],
   setPanel: ["Side panel", "Боковая панель"],
-  setPanelHint: ["Context, plan, quota and subagents on the right of a wide terminal. /panel changes it for this session only.", "Контекст, план, квота и субагенты справа в широком терминале. /panel меняет это только на текущую сессию."],
+  setPanelHint: ["Current action, tasks and usage on the right. /panel changes it for this session only.", "Текущее действие, задачи и лимиты справа. /panel меняет это только на текущую сессию."],
+  setCommands: ["Show commands and output", "Показывать команды и вывод"],
+  setCommandsHint: ["Hide technical details to keep only progress, messages and alerts. Approval prompts always show what will run. /commands toggles this setting.", "Скройте технические детали, чтобы видеть только ход работы, сообщения и предупреждения. В запросах разрешения всегда видно, что запустится. Переключить можно через /commands."],
+  cmdCommands: ["Show or hide commands and output (/commands on or off)", "Показать или скрыть команды и вывод (/commands on или off)"],
+  commandsYes: ["Yes", "Да"],
+  commandsNo: ["No", "Нет"],
+  commandsShown: ["Commands and output are visible. Hide them with /commands off.", "Команды и вывод видны. Скрыть их можно через /commands off."],
+  commandsHidden: ["Commands and output are hidden. Show them with /commands on.", "Команды и вывод скрыты. Показать их можно через /commands on."],
   setNotify: ["Notify when done", "Уведомлять о конце работы"],
   setNotifyHint: ["A notification with a bell after a long run, and progress on the terminal tab.", "Уведомление со звуком после долгой работы и прогресс на вкладке терминала."],
   setUpdate: ["Automatic updates", "Автообновление CLI"],
@@ -264,7 +300,7 @@ Plans and limits: {0}`,
   tokRate: ["{0} tok/s", "{0} ток/с"],
   tokCount: ["{0} tok", "{0} ток"],
   firstToken: ["waiting {0}s", "ждёт {0} с"],
-  workThinking: ["thinking", "думает"],
+  workThinking: ["Thinking", "Думает"],
   subagentsSame: ["Same as the main model", "Как основная модель"],
   subagentsSet: ["Subagents now run on: {0}. A kind with model: in its file keeps its own.", "Теперь субагенты работают на: {0}. Вид с model: в своём файле берёт свою."],
   subagentsUnknown: ["No model \"{0}\". There are: {1}", "Нет модели «{0}». Есть: {1}"],

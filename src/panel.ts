@@ -2,14 +2,14 @@
 // totals and the subagents at work. Only drawing lives here: the extension collects the numbers and brand.ts makes
 // the transcript give up the columns on the right.
 import type {Theme} from "@earendil-works/pi-coding-agent";
-import {visibleWidth} from "@earendil-works/pi-tui";
+import {visibleWidth, wrapTextWithAnsi} from "@earendil-works/pi-tui";
 import {t} from "./i18n.ts";
 import {bar, dark, fit, PALETTE, percent, type Seg, short, type Tone} from "./look.ts";
 import {TODO_MARK, type Todo} from "./todo.ts";
 
 export const PANEL_WIDTH = 30;
 /** In a narrower terminal the transcript needs the columns more than the panel does. */
-export const PANEL_MIN_COLUMNS = 110;
+export const PANEL_MIN_COLUMNS = 92;
 const INNER = PANEL_WIDTH - 2;
 
 export type PanelState = {
@@ -21,6 +21,7 @@ export type PanelState = {
   quota?: {bars: [string, number][]; resets: string};
   session: {answers: number; input: number; output: number};
   agents: {title: string; status: "queued" | "running" | "done" | "failed" | "cancelled"; activity: string}[];
+  activity?: string;
   todos?: Todo[];
   /** Files the agent changed in this session, newest last. */
   files?: {path: string; added: number; removed: number}[];
@@ -70,7 +71,6 @@ export function panelLines(state: PanelState, theme: Theme, paint: Tone, rows: n
   /** A card's title; on the surface it gets a gold tick in front. */
   const head = (text: string) => (surface ? `▍${text}` : text);
   const plain = (text: string) => text;
-  // Cards in the order they are drawn; when the terminal is short, the least urgent ones go first.
   const cards: Record<string, string[]> = {};
   let card: string[] = [];
   const begin = (name: string, gap = true) => {
@@ -78,13 +78,25 @@ export function panelLines(state: PanelState, theme: Theme, paint: Tone, rows: n
     if (gap) row();
   };
   const row = (...segs: Seg[]) => {
-    const used = segs.reduce((sum, [, text]) => sum + visibleWidth(text), 0);
-    const line = fit(INNER, [...segs, [plain, " ".repeat(Math.max(0, INNER - used))]]);
+    const text = fit(INNER, segs);
+    const line = text + " ".repeat(Math.max(0, INNER - visibleWidth(text)));
     card.push(surface ? fill(` ${line} `) : rule("│ ") + line);
   };
   /** Label on the left, value against the right edge. */
   const pair = (left: Seg, right: Seg) => row(left, [plain, " ".repeat(Math.max(1, INNER - visibleWidth(left[1]) - visibleWidth(right[1])))], right);
 
+  const plan = state.todos ?? [];
+  if (state.activity) {
+    begin("now", false);
+    const label = head(t("nowTitle"));
+    if (rows <= (plan.length ? 3 : 1)) row([title, `${label} `], [muted, state.activity]);
+    else {
+      row([title, label]);
+      row([muted, state.activity]);
+    }
+  }
+
+  const hasWork = Boolean(state.activity) || plan.length > 0;
   const c = state.context;
   if (c) {
     const parts: [string, number, Seg[0]][] = [
@@ -94,7 +106,7 @@ export function panelLines(state: PanelState, theme: Theme, paint: Tone, rows: n
       [t("ctxTools"), c.tools, (text) => paint(1, text)],
     ];
     const used = parts.reduce((sum, [, tokens]) => sum + tokens, 0);
-    begin("context", false);
+    begin("context", hasWork);
     pair([title, head(t("ctxTitle"))], [muted, percent((used / c.window) * 100)]);
     const cells = shares(parts.map(([, tokens]) => tokens), c.window, INNER);
     row(...parts.map(([, , colour], i): Seg => [colour, "━".repeat(cells[i])]), [rule, "━".repeat(INNER - cells.reduce((a, b) => a + b, 0))]);
@@ -107,23 +119,9 @@ export function panelLines(state: PanelState, theme: Theme, paint: Tone, rows: n
     if (state.compactAt) row([dim, t("ctxCompact", state.compactAt)]);
   }
 
-  const plan = state.todos ?? [];
-  if (plan.length) {
-    const SHOWN = 8;
-    begin("plan", Boolean(c));
-    pair([title, head(t("planTitle"))], [muted, `${plan.filter((item) => item.status === "done").length}/${plan.length}`]);
-    // A long plan shows the steps around the current one.
-    const current = Math.max(0, plan.findIndex((item) => item.status !== "done"));
-    const from = Math.max(0, Math.min(current - 2, plan.length - SHOWN));
-    for (const item of plan.slice(from, from + SHOWN)) {
-      const colour: Seg[0] = item.status === "done" ? dim : item.status === "in_progress" ? (text) => paint(1, text) : muted;
-      row([item.status === "done" ? (text) => theme.fg("success", text) : colour, `${TODO_MARK[item.status]} `], [colour, item.text]);
-    }
-  }
-
   const files = state.files ?? [];
   if (files.length) {
-    begin("files", Boolean(c) || plan.length > 0);
+    begin("files", Boolean(c) || hasWork);
     const total = files.reduce((sum, f) => ({added: sum.added + f.added, removed: sum.removed + f.removed}), {added: 0, removed: 0});
     pair([title, head(t("filesTitle"))], [muted, `${files.length} · +${short(total.added)} −${short(total.removed)}`]);
     for (const file of files.slice(-5).reverse()) {
@@ -136,7 +134,7 @@ export function panelLines(state: PanelState, theme: Theme, paint: Tone, rows: n
     }
   }
 
-  begin("quota", Boolean(c) || plan.length > 0 || files.length > 0);
+  begin("quota", Boolean(c) || hasWork || files.length > 0);
   pair([title, head(t("quotaTitle"))], [muted, state.model]);
   if (state.quota) {
     for (const [label, left] of state.quota.bars) {
@@ -171,9 +169,36 @@ export function panelLines(state: PanelState, theme: Theme, paint: Tone, rows: n
     pair([title, head(t("bgTitle"))], [muted, String(running.length)]);
     for (const job of running.slice(-4)) row([(text) => paint(1, text), "● "], [muted, `#${job.id} `], [dim, job.command.length > INNER - 6 ? `${job.command.slice(0, INNER - 7)}…` : job.command]);
   }
-  const order = ["context", "legend", "plan", "files", "quota", "session", "agents", "background"];
-  const height = () => order.reduce((sum, name) => sum + (cards[name]?.length ?? 0), 0);
+  // Keep the current step in view even when only one task fits.
+  const active = plan.findIndex((item) => item.status === "in_progress");
+  const current = active >= 0 ? active : Math.max(0, plan.findIndex((item) => item.status === "pending"));
+  const count = Math.max(0, Math.min(8, rows - (cards.now?.length ?? 0) - 1));
+  const from = Math.max(0, Math.min(current - Math.min(2, count - 1), plan.length - count));
+  const steps = plan.slice(from, from + count);
+  const planHeight = plan.length ? 1 + steps.length : 0;
+  const order = ["now", "plan", "context", "legend", "files", "quota", "session", "agents", "background"];
+  const height = () => order.reduce((sum, name) => sum + (cards[name]?.length ?? 0), planHeight);
   for (const name of ["legend", "session", "files", "quota"]) if (height() > rows) delete cards[name];
+
+  if (plan.length) {
+    let spare = rows - height();
+    const gap = Boolean(state.activity) && spare > 0;
+    begin("plan", gap);
+    if (gap) spare--;
+    pair([title, head(t("planTitle"))], [muted, `${plan.filter((item) => item.status === "done").length}/${plan.length}`]);
+    const indent = "  ";
+    const room = INNER - indent.length;
+    for (const item of steps) {
+      const colour: Seg[0] = item.status === "done" ? dim : item.status === "in_progress" ? (text) => paint(1, text) : muted;
+      const mark: Seg = [item.status === "done" ? (text) => theme.fg("success", text) : colour, `${TODO_MARK[item.status]} `];
+      const [first, second, more] = spare > 0 ? wrapTextWithAnsi(item.text, room) : [item.text];
+      row(mark, [colour, first]);
+      if (second !== undefined) {
+        row([plain, indent], [colour, more === undefined ? second : `${second}…`]);
+        spare--;
+      }
+    }
+  }
   const lines = order.flatMap((name) => cards[name] ?? []).slice(0, Math.max(0, rows));
   // The surface runs the whole height of the transcript.
   while (surface && lines.length < rows) lines.push(fill(" ".repeat(PANEL_WIDTH)));
