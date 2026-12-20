@@ -117,6 +117,7 @@ function applyPrefs(): void {
 export default async (hide: string[], bypass: boolean, welcome = "") => {
   applyPrefs();
   gateState.resolve = await toolPathResolver();
+  const {ExtensionSelectorComponent} = await import("@earendil-works/pi-coding-agent");
   // Set once per process: pi calls the factory below again on /new and /reload, and that must not undo "/bypass off".
   gateState.bypass = bypass;
   return (pi: ExtensionAPI) => {
@@ -149,7 +150,21 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
   // A full repaint heals rows a terminal lost on its own (a pane that changed height without telling us).
   let repaint = () => {};
   const say = (ctx: ExtensionContext, line: string, level: "info" | "warning" | "error" = "info") => (ctx.hasUI ? ctx.ui.notify(line, level) : console.error(line));
-  // A change in /settings is saved and takes effect at once; /check and /panel change only this session.
+  // Both entry points offer the same explicit choice. Enter alone must never turn bypass on.
+  const askMode = t("permissionsAsk");
+  const bypassMode = t("permissionsBypass");
+  const permissionMenu = (): [string, string[]] => {
+    const title = t("permissionsTitle", gateState.bypass ? bypassMode : askMode);
+    const plan = gateState.plan ? `\n${t("permissionsPlan")}` : "";
+    return [`${title}\n\n${t("permissionsRisk")}\n${t("permissionsHint")}${plan}`, [askMode, bypassMode]];
+  };
+  const setBypass = (enabled: boolean) => {
+    gateState.bypass = enabled;
+    // Restore prompts even for groups previously allowed until exit. Saved command rules stay intact.
+    if (!enabled) gateState.allowed.clear();
+    rerender();
+  };
+  // The other rows in /settings are saved and take effect at once.
   const onOff = ["true", "false"];
   const thinkingName = (level: Thinking) => t(`thinking${level[0].toUpperCase()}${level.slice(1)}` as "thinkingOff");
   const thinking = (): Thinking => readPrefs(PREFS).thinking ?? DEFAULT_THINKING;
@@ -158,6 +173,10 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
     if (ctx.model?.reasoning) pi.setThinkingLevel(thinking());
   };
   ownSettings.rows = () => [
+    {
+      id: "sacredgpt-permissions", label: t("permissionsLabel"), description: t("permissionsSetting"), currentValue: gateState.bypass ? bypassMode : askMode,
+      submenu: (_value, done) => new ExtensionSelectorComponent(...permissionMenu(), done, () => done()),
+    },
     {id: "sacredgpt-check", label: t("setCheck"), description: t("setCheckHint"), currentValue: String(checks.on), values: onOff},
     {id: "sacredgpt-panel", label: t("setPanel"), description: t("setPanelHint"), currentValue: String(panel.on), values: onOff},
     {id: "sacredgpt-notify", label: t("setNotify"), description: t("setNotifyHint"), currentValue: String(process.env.SACREDGPT_NOTIFY !== "0"), values: onOff},
@@ -167,6 +186,7 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
     {id: "sacredgpt-subagents", label: t("setSubagents"), description: t("setSubagentsHint"), currentValue: modelName(chosenModel(PREFS) ?? "") || t("subagentsSame"), values: [t("subagentsSame"), ...MODELS.map((model) => model.name)]},
   ];
   ownSettings.change = (id, value) => {
+    if (id === "sacredgpt-permissions") return setBypass(value === bypassMode);
     const on = value === "true";
     if (id === "sacredgpt-check") writePref(PREFS, "check", (checks.on = on));
     if (id === "sacredgpt-panel") writePref(PREFS, "panel", (panel.on = on));
@@ -448,6 +468,7 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
     if (ctx.mode !== "tui") return;
     if (welcome) ctx.ui.notify(welcome, "info");
     welcome = "";
+    if (gateState.bypass) ctx.ui.notify(`${t("bypassOn")}\n${t("permissionsRisk")}`, "warning");
     if (!update.asked) {
       update.asked = true;
       // The answer can come after /new or /resume, when this ctx is no longer usable: then the line is skipped.
@@ -506,7 +527,9 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
           if (gateState.plan) modes.push(pill(t("modePlan"), PALETTE.blue, "mdLink"));
           if (gateState.bypass) modes.push(pill(t("modeBypass"), PALETTE.orange, "warning"));
           if (!modes.length) modes.push(gateState.allowed.has("files") ? pill(t("modeEdits"), PALETTE.green, "success") : pill(t("modeBuild"), PALETTE.gold, "accent"));
-          const quota: Seg[] = [...modes.flatMap((mode, i): Seg[] => (i ? [[dim, " "], mode] : [mode])), [(text) => paint(0.85, text), ` ◆ ${id ? modelName(id) : ""}`]];
+          const quota: Seg[] = modes.flatMap((mode, i): Seg[] => (i ? [[dim, " "], mode] : [mode]));
+          if (gateState.bypass) quota.push([dim, " /bypass off"]);
+          quota.push([(text) => paint(0.85, text), ` ◆ ${id ? modelName(id) : ""}`]);
           const windows = id ? quotaWindows(usage, id) : undefined;
           for (const [label, left] of windows?.bars ?? []) {
             quota.push([dim, `  ${label} `], ...bar(left / 100, 10, left > 20 ? gold : low, rest, ramp(left)), [left > 20 ? dim : low, ` ${left}%`]);
@@ -750,11 +773,11 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
       }
     },
   });
-  // Modes as in other agents: ask about everything, then file changes without asking, then plan. Full bypass stays
-  // a deliberate /bypass, never one key press away.
+  // Shift+Tab can leave bypass, but never enter it.
   pi.registerShortcut("shift+tab", {
     description: t("keyModes"),
     handler: async () => {
+      if (gateState.bypass) return setBypass(false);
       nextMode(gateState);
       rerender();
     },
@@ -855,13 +878,15 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
       if (panel.on && (process.stdout.columns ?? 0) < PANEL_MIN_COLUMNS) say(ctx, t("panelNarrow", PANEL_MIN_COLUMNS));
     },
   });
-  pi.registerCommand("bypass", {
-    description: t("cmdBypass"),
-    handler: async (args, ctx) => {
-      gateState.bypass = args.trim() === "on" || (args.trim() !== "off" && !gateState.bypass);
-      say(ctx, t(gateState.bypass ? "bypassOn" : "bypassOff"), gateState.bypass ? "warning" : "info");
-      rerender();
-    },
-  });
+  const permissions = async (args: string, ctx: ExtensionContext) => {
+    const action = args.trim();
+    if (action !== "off" && (!ctx.hasUI || !["", "on"].includes(action))) return say(ctx, t("permissionsUsage"), "warning");
+    const choice = action === "off" ? askMode : await ctx.ui.select(...permissionMenu(), {blockedKind: "permission"});
+    if (choice !== askMode && choice !== bypassMode) return;
+    setBypass(choice === bypassMode);
+    say(ctx, t(gateState.bypass ? "bypassOn" : "bypassOff"), gateState.bypass ? "warning" : "info");
+  };
+  pi.registerCommand("permissions", {description: t("cmdPermissions"), handler: permissions});
+  pi.registerCommand("bypass", {description: t("cmdBypass"), handler: permissions});
   };
 };

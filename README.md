@@ -37,7 +37,7 @@ On Windows, if PowerShell refuses to run `sacredgpt` because of its script execu
 | `sacredgpt doctor` | Checks the installation, the key and each model |
 | `sacredgpt --help` | Lists the options |
 
-In the chat: `/login`, `/logout`, `/model`, `/bypass`, `/undo`, `/diff`, `/init`, `/review`, `/commit`, `/btw`, `/bg`, `/image`, `/plan`, `/check`, `/hooks`, `/subagents`, `/panel`, `/compact`, `/new`, `/resume`, `/export`, `/quit`. Skills run as `/skill:<name>`.
+In the chat: `/login`, `/logout`, `/model`, `/permissions`, `/undo`, `/diff`, `/init`, `/review`, `/commit`, `/btw`, `/bg`, `/image`, `/plan`, `/check`, `/hooks`, `/subagents`, `/panel`, `/compact`, `/new`, `/resume`, `/export`, `/quit`. Skills run as `/skill:<name>`.
 
 ## Models
 
@@ -69,7 +69,7 @@ Plans and limits: https://sacredgpt.pro/pricing
 - **Earlier requests**: `Alt+R` searches what you asked before in this folder, in this session and the earlier ones, and puts the one you pick back in the editor.
 - **MCP servers**: `sacredgpt mcp add <name> -- <command>` adds a local server, `sacredgpt mcp add <name> --url <url>` a remote one, `sacredgpt mcp list` checks them; `/mcp` in the chat shows the connections. A project's own servers go into `.sacredgpt/mcp.json` and are used once you trust the project. Each tool call of a server asks first, like any other action.
 - **Review**: `/review` has the agent review the files changed in this session and the uncommitted changes, without changing anything: findings from the most severe, with `file:line` and the smallest fix. `/review <topic>` points it at something in particular.
-- **Modes**: Shift+Tab switches between asking about everything, file changes inside the project without asking (commands, `.git` and anything outside the project still ask), and plan mode; the footer shows which one is on. Turning confirmations off altogether stays a deliberate `/bypass`.
+- **Modes**: Shift+Tab switches between asking about everything, file changes inside the project without asking (commands, `.git` and anything outside the project still ask), and plan mode; the footer shows which one is on.
 - **Loop guard**: when the same tool call has returned the same result four times in a row, a fifth is refused and the model is told to change its approach, so a stuck model does not burn your quota. A result that changes (a server that came up) starts the count over.
 - **No sleep mid-run**: while the agent has been working for more than 30 seconds, the computer does not go to sleep (Windows, macOS, and a Linux desktop session with systemd); it may sleep again once the agent is done.
 - **The agent asks instead of guessing**: when decisions are yours (which approach, a fact only you know), the agent asks up to four questions at once in a form you answer from the keyboard: arrows or digits pick, space ticks several, Tab moves between questions, and you can type your own answer on the last row. Its recommendation comes first. In `-p` runs nobody is there to answer, so it picks itself and says what it picked.
@@ -109,13 +109,15 @@ Shell commands that only read run without a question: `ls`, `pwd`, `cat`, `head`
 
 Reading files does not ask, except files that usually hold passwords and keys (`.env` and `.env.*` other than templates such as `.env.example`, `*.pem`, `*.key`, `id_rsa`, `.npmrc`, `.netrc`, `credentials.json`): their contents would go to the model, so reading one asks, with **Allow reading such files until exit** as the middle choice.
 
-One place is closed to the agent's file tools whatever the mode: `sacredgpt`'s own folder `~/.sacredgpt`, where the key and the session history live. Reading, listing, searching and writing there are refused, and so is a search started from a folder above it (your home folder, for example). The only exception is `~/.sacredgpt/agent/skills`, where your own skills are. A shell command can still reach the folder; it asks first, like any command.
+One place is closed to the agent's file tools whatever the mode: `sacredgpt`'s own folder `~/.sacredgpt`, where the key and the session history live. Reading, listing, searching and writing there are refused, and so is a search started from a folder above it (your home folder, for example). The only exception is `~/.sacredgpt/agent/skills`, where your own skills are. Shell commands can still reach the folder and ask for confirmation in the usual mode.
 
-Plan mode (`/plan <task>`, or `/plan` and then the task) is the opposite of bypass: nothing changes until you approve. The agent reads the code it needs, then interviews you in rounds with the question form (every decision that is yours, its recommendation first; facts it finds itself), then writes a spec: the goal, the decisions, the changes file by file, what is left out, how it will be checked, the risks. You approve it in one step: start with project file changes not asking, start with every change asking, or keep planning and type what to change. On a yes the spec's steps become the plan in the side panel and the work starts. `/plan` again also leaves the mode.
+In plan mode (`/plan <task>`, or `/plan` and then the task), the agent reads the code it needs, then interviews you in rounds with the question form (every decision that is yours, its recommendation first; facts it finds itself), then writes a spec: the goal, the decisions, the changes file by file, what is left out, how it will be checked, the risks. You approve it in one step: start with project file changes not asking, start with every change asking, or keep planning and type what to change. On a yes the spec's steps become the plan in the side panel and the work starts. `/plan` again also leaves the mode.
 
 <img src="https://raw.githubusercontent.com/vsevolodrukavica666/sacredgpt-cli/main/.github/assets/plan-spec.png" width="900" alt="Plan mode: the answers to the question form, then the spec with the goal, decisions, changes file by file, what is left out, the check, the risks and the steps">
 
-Bypass mode turns the questions off: start with `--bypass-confirmations`, or type `/bypass` in the chat (`/bypass off` turns them back on). While it is on, the footer says `BYPASS: no confirmations`.
+`/permissions` opens a menu with the safe option first. `/bypass`, `/bypass on` and **Permissions (Bypass)** in `/settings` open the same menu. Choose **Bypass permissions** to let the agent run commands, change files, open websites and read files containing secrets without asking. A shell command can delete files or send credentials over the network with your account's access. Plan mode still blocks changes and shell commands outside the read-only list.
+
+The footer shows **BYPASS** and `/bypass off`. Use that command or press **Shift+Tab** to restore prompts and clear temporary approvals. Saved command rules still apply. Bypass stays on across `/new` until you turn it off or exit the CLI. Each launch starts with the usual prompts unless you pass `--bypass-confirmations`.
 
 A one-shot run (`-p`) has nobody to ask, so it blocks commands, file changes, page reading and the files with secrets above, and tells you. Add `--bypass-confirmations` when you want a script to change things.
 

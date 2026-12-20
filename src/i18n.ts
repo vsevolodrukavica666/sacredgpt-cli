@@ -28,7 +28,7 @@ const S = {
   tipAlways: ["A command you run every time (npm test) can be allowed for good in this folder from its confirmation", "Команду, которую вы гоняете постоянно (npm test), можно разрешить навсегда в этой папке прямо из подтверждения"],
   tipCompact: ["/compact shrinks a long chat now; it also happens by itself before the context runs out", "/compact сожмёт длинный чат сейчас; это происходит и само, пока контекст не кончился"],
   tipImage: ["With Heretic (/model), Ctrl+V pastes an image from the clipboard: a screenshot of an error, a mockup", "С моделью Heretic (/model) Ctrl+V вставляет картинку из буфера: скриншот ошибки, макет"],
-  hints: ["/ commands · @ files · ! shell command · shift+tab mode · esc to stop", "/ команды · @ файлы · ! команда в shell · shift+tab режим · esc — стоп"],
+  hints: ["/ commands · /permissions · @ files · ! shell · Shift+Tab mode · Esc stop", "/ меню · /permissions разрешения · @ файлы · ! shell · Shift+Tab · Esc стоп"],
   working: ["{0} is working", "{0} работает"],
   workingSeconds: ["{0}s", "{0} с"],
   toolLines: ["{0} lines", "строк: {0}"],
@@ -78,6 +78,7 @@ Options:
   -h, --help                     this help
 
 In the chat: /login, /logout, /model, /plan, /undo, /diff, /init, /review, /commit, /btw, /remember, /bg, /image, /hooks, /subagents, /bypass, /new, /resume, /export, /quit.
+Open /permissions or /settings → Permissions (Bypass) and choose “Bypass permissions” to skip tool confirmations until exit. /bypass off restores them.
 
 Environment:
   SACREDGPT_API_KEY              API key; used when you have not signed in with "sacredgpt login"
@@ -107,6 +108,7 @@ Plans and limits: {0}`,
   -h, --help                     эта справка
 
 В чате: /login, /logout, /model, /plan, /undo, /diff, /init, /review, /commit, /btw, /remember, /bg, /image, /hooks, /subagents, /bypass, /new, /resume, /export, /quit.
+В /permissions или /settings → Подтверждения (Bypass) выберите «Bypass permissions — без подтверждений». Режим действует до выхода. /bypass off вернёт подтверждения.
 
 Переменные окружения:
   SACREDGPT_API_KEY              ключ API; используется, если вы не входили через "sacredgpt login"
@@ -161,8 +163,20 @@ Plans and limits: {0}`,
     "A command, file change or web page was blocked: one-shot mode cannot ask for confirmation. Add --bypass-confirmations to allow them.",
     "Команда, изменение файла или веб-страница заблокированы: в разовом режиме некому подтвердить. Добавьте --bypass-confirmations, чтобы разрешить.",
   ],
-  bypassOn: ["Bypass mode ON: commands and file changes run without asking.", "Режим bypass ВКЛЮЧЁН: команды и изменения файлов выполняются без вопросов."],
-  bypassOff: ["Bypass mode off: every command and file change asks first.", "Режим bypass выключен: каждая команда и изменение файла спрашивают разрешение."],
+  permissionsLabel: ["Permissions (Bypass)", "Подтверждения (Bypass)"],
+  permissionsSetting: ["Enter opens the same menu as /permissions. Bypass lasts only until you exit the CLI.", "Enter откроет то же меню, что и /permissions. Bypass действует только до выхода из CLI."],
+  permissionsTitle: ["Current mode · {0}", "Текущий режим · {0}"],
+  permissionsAsk: ["Ask for confirmation", "С подтверждениями"],
+  permissionsBypass: ["Bypass permissions", "Bypass permissions — без подтверждений"],
+  permissionsRisk: [
+    "With bypass, the agent and new subagents can run commands, change or delete files even outside the project, read secrets from files like .env, open web pages and use MCP tools without asking.",
+    "В режиме Bypass агент и новые субагенты смогут без подтверждения выполнять команды, менять и удалять файлы даже вне проекта, читать секреты из .env, открывать веб-страницы и вызывать инструменты MCP.",
+  ],
+  permissionsHint: ["Bypass lasts until you exit the CLI. Restore confirmations with /bypass off or Shift+Tab.", "Bypass действует до выхода из CLI. Вернуть подтверждения можно через /bypass off или Shift+Tab."],
+  permissionsPlan: ["Plan mode still blocks changes and allows only read-only commands.", "Пока включён режим плана, правки запрещены и доступны только команды чтения."],
+  permissionsUsage: ["Use /permissions in the chat to choose a mode or /bypass off to restore confirmations.", "Откройте /permissions в чате для выбора режима или введите /bypass off для возврата подтверждений."],
+  bypassOn: ["BYPASS is on. Use /bypass off to restore confirmations.", "BYPASS включён. Чтобы вернуть подтверждения, введите /bypass off."],
+  bypassOff: ["Confirmations are on. Temporary permissions cleared. Saved command rules still apply.", "Подтверждения включены. Временные разрешения сброшены. Сохранённые правила для команд остались в силе."],
   modeBuild: ["BUILD", "РАБОТА"],
   modePlan: ["PLAN", "ПЛАН"],
   modeEdits: ["EDITS", "ПРАВКИ"],
@@ -171,7 +185,7 @@ Plans and limits: {0}`,
   tipModes: ["Shift+Tab switches modes: project file changes without asking, then plan mode, then back", "Shift+Tab переключает режимы: правки в проекте без вопросов, потом план, потом обратно"],
   cmdPlan: ["Plan mode: questions, a spec to approve, then the work (/plan <task>, or /plan to switch)", "Режим плана: вопросы, спека на одобрение, потом работа (/plan <задача> или /plan — переключить)"],
   planOn: ["Plan mode is on: tell the agent the task. It studies the code, asks its questions and brings a spec to approve; nothing changes until then.", "Режим плана включён: опишите задачу. Агент изучит код, задаст вопросы и принесёт спеку на одобрение; до этого ничего не меняется."],
-  planOff: ["Plan mode is off: the agent can change files and run commands again (with confirmations).", "Режим плана выключен: агент снова может менять файлы и запускать команды (с подтверждениями)."],
+  planOff: ["Plan mode is off. The agent can change files and run commands again.", "Режим плана выключен. Агент снова может менять файлы и запускать команды."],
   planAsk: ["Carry out the plan now?", "Выполнить план сейчас?"],
   planReadyAsk: ["The spec is above. Start the work?", "Спека выше. Начинаем?"],
   planSpec: ["spec", "спека"],
@@ -299,7 +313,8 @@ Plans and limits: {0}`,
   undoNoSafety: ["Could not take a snapshot of the folder as it is now, so this /undo could not be reversed; nothing was changed. Try again in a moment.", "Не получилось снять папку в нынешнем виде, и этот /undo нельзя было бы отменить; ничего не тронуто. Попробуйте ещё раз чуть позже."],
   undoKept: ["Left alone ({0}): not made by the agent after that request, or not a plain file inside the folder:", "Не тронуто ({0}): создано не агентом после того запроса или это не обычный файл внутри папки:"],
   undoFailed: ["Could not put the files back: {0}", "Не получилось вернуть файлы: {0}"],
-  cmdBypass: ["Turn confirmations off or back on (bypass mode)", "Выключить или вернуть подтверждения (режим bypass)"],
+  cmdPermissions: ["Choose between confirmations and Bypass permissions", "Выбрать режим с подтверждениями или Bypass permissions"],
+  cmdBypass: ["Open /permissions or restore confirmations with /bypass off", "Открыть /permissions или вернуть подтверждения через /bypass off"],
 
   quotaLeft: ["{0}% left", "осталось {0}%"],
   quotaResets: ["frees up from {0}", "освобождается с {0}"],

@@ -106,6 +106,11 @@ test("a one-shot run blocks commands and file changes unless bypass is on", asyn
   const allowed = await runCli(["--bypass-confirmations", "-p", "make the file"], {home, env});
   assert.equal(allowed.code, 0, allowed.stderr);
   assert.equal(readFileSync(join(home, "made.txt"), "utf8"), "x");
+
+  stub.reply = toolThenText("write", {path: "next.txt", content: "x"});
+  const next = await runCli(["-p", "--", "--bypass-confirmations"], {home, env});
+  assert.match(next.stderr, /--bypass-confirmations/);
+  assert.ok(!existsSync(join(home, "next.txt")), "a new run starts closed and text after -- cannot enable bypass");
 });
 
 test("the agent cannot read the settings folder, even in bypass mode and with pi's path shortcuts", async () => {
@@ -178,6 +183,9 @@ test("help is ours and pi's package commands are gone", async () => {
   const home = tempDir("help");
   const help = await runCli(["--help"], {home, env});
   assert.match(help.stdout, /sacredgpt login[\s\S]*sacredgpt doctor[\s\S]*--bypass-confirmations/);
+  assert.match(help.stdout, /\/permissions.*Bypass permissions.*\/bypass off/);
+  const ru = await runCli(["--help"], {home, env: {...env, LC_ALL: "ru_RU.UTF-8"}});
+  assert.match(ru.stdout, /\/permissions.*без подтверждений.*\/bypass off/);
   assert.doesNotMatch(help.stdout, /ANTHROPIC|OPENAI|pi install|bPI_/);
   for (const command of ["install", "remove", "update", "config", "auth"]) {
     const r = await runCli([command, "x"], {home, env});

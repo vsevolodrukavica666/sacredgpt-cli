@@ -52,7 +52,7 @@ import {homedir} from "node:os";
 import {dirname, join} from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
 import type {ExtensionFactory} from "@earendil-works/pi-coding-agent";
-import {backgroundAnsi, Spacer, stripTerminalSequences, Text, truncateToWidth, visibleWidth} from "@earendil-works/pi-tui";
+import {backgroundAnsi, type SettingItem, Spacer, stripTerminalSequences, Text, truncateToWidth, visibleWidth} from "@earendil-works/pi-tui";
 import {PI_WORDS_RU, RU, t} from "./i18n.ts";
 import {modelName} from "./gateway.ts";
 import {band, dark, fit, gold, LOOKING_TOOLS, PALETTE, short, tintDiff, tokensPerSecond, toolRow} from "./look.ts";
@@ -71,11 +71,8 @@ const piDir = dirname(dirname(piEntry));
 export const PI_VERSION: string = readJson(join(piDir, "package.json")).version;
 const deep = (...path: string[]) => import(pathToFileURL(join(piDir, "dist", ...path)).href);
 
-/** Skills that ship with the CLI; the extension hands the folder to pi. */
-/** A row of /settings, in pi-tui's SettingItem shape. */
-export type SettingRow = {id: string; label: string; description?: string; currentValue: string; values: string[]};
 /** Our own rows at the top of /settings; extension.ts fills them in and handles their changes. */
-export const ownSettings = {rows: (): SettingRow[] => [], change: (_id: string, _value: string): void => {}};
+export const ownSettings = {rows: (): SettingItem[] => [], change: (_id: string, _value: string): void => {}};
 /** The side panel's seat. `reserve` says how many columns the transcript gives up at a given width (extension.ts sets it), `rows` how tall the transcript is. */
 /** When the current request started; extension.ts sets it, the line under a finished answer reads it. */
 export const turn = {since: 0};

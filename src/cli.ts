@@ -11,7 +11,11 @@ const HIDDEN = new Set(["install", "remove", "uninstall", "update", "list", "con
 
 // Taken out of the arguments here: pi would read the word after an unknown flag as its value.
 const BYPASS = "--bypass-confirmations";
-const argv = process.argv.slice(2).filter((arg) => arg !== BYPASS);
+// After "--" even a literal flag is prompt text, including tasks sent to subagents.
+const args = process.argv.slice(2);
+const separator = args.indexOf("--");
+const argv = args.filter((arg, i) => arg !== BYPASS || (separator !== -1 && i > separator));
+const bypass = argv.length !== args.length;
 const has = (...flags: string[]) => flags.some((flag) => argv.includes(flag));
 
 /** Runs the login flow in the console; returns the lines it ended with, or nothing when it failed. */
@@ -89,7 +93,7 @@ async function main(): Promise<number | undefined> {
   try {
     if (interactive && !mcp && !has("--use-theme")) theme = defaultTheme();
   } catch {} // a theme that cannot be written costs the colours, not the start
-  await runPi(theme ? ["--use-theme", theme, ...argv] : argv, await extension(await builtinProviderIds(), process.argv.includes(BYPASS), welcome));
+  await runPi(theme ? ["--use-theme", theme, ...argv] : argv, await extension(await builtinProviderIds(), bypass, welcome));
   // pi's one-shot mode exits 0 on a failed request in JSON mode; a failed run is a failed run.
   if (run.blockedNoUi) console.error(t("noUiHint"));
   return run.error && !interactive ? 1 : undefined;
