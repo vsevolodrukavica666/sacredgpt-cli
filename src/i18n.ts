@@ -108,7 +108,7 @@ In the chat: /login, /logout, /model, /plan, /undo, /diff, /init, /review, /comm
 Use /commands on to show commands and output, /commands off for short updates. /panel toggles the task list.
 Sessions get a short title in the tab and /resume. Use /name <title> to override it.
 In /resume, Ctrl+R renames a session. Delete or Ctrl+D asks before deleting it. Esc cancels.
-Global npm installs update in the background. Restart to use the update. Turn this off in /settings.
+Each chat launch checks npm for updates. Global installs update in the background. Restart to use the update. Turn this off in /settings.
 Open /permissions or /settings → Permissions (Bypass) and choose “Bypass permissions” to skip tool confirmations until exit. /bypass off restores them.
 
 Environment:
@@ -142,7 +142,7 @@ Plans and limits: {0}`,
 /commands on показывает команды и вывод, /commands off оставляет краткие сообщения. /panel переключает панель задач.
 Короткая тема видна во вкладке и в /resume. Своё название можно задать командой /name <название>.
 В /resume нажмите Ctrl+R для переименования или Delete / Ctrl+D для удаления. Enter подтверждает, Esc отменяет.
-Глобальная npm-установка обновляется в фоне. Новая версия заработает после перезапуска. Отключить можно в /settings.
+При каждом запуске чата CLI проверяет обновления в npm. Глобальная установка обновляется в фоне. Новая версия заработает после перезапуска. Отключить можно в /settings.
 В /permissions или /settings → Подтверждения (Bypass) выберите «Bypass permissions — без подтверждений». Режим действует до выхода. /bypass off вернёт подтверждения.
 
 Переменные окружения:
@@ -280,7 +280,7 @@ Plans and limits: {0}`,
   setNotify: ["Notify when done", "Уведомлять о конце работы"],
   setNotifyHint: ["A notification with a bell after a long run, and progress on the terminal tab.", "Уведомление со звуком после долгой работы и прогресс на вкладке терминала."],
   setUpdate: ["Automatic updates", "Автообновление CLI"],
-  setUpdateHint: ["At startup, check npm once a day. Update global npm installs in the background. Restart to use the new version.", "При запуске раз в день проверять npm. Глобальную установку обновлять в фоне. Новая версия заработает после перезапуска."],
+  setUpdateHint: ["Check npm every time you start the chat. Update global npm installs in the background. Restart to use the new version.", "Проверять npm при каждом запуске чата. Глобальную установку обновлять в фоне. Новая версия заработает после перезапуска."],
   setLanguage: ["Language", "Язык"],
   setLanguageHint: ["The language of the interface; the agent answers in the language you write in. Applies from the next start.", "Язык интерфейса; агент отвечает на том языке, на котором вы пишете. Действует со следующего запуска."],
   langAuto: ["As in the system", "Как в системе"],

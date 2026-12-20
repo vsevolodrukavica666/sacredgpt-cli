@@ -508,7 +508,7 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
     if (!update.asked && !process.env.SACREDGPT_SUBAGENT && !process.env.SACREDGPT_NO_UPDATE_CHECK) {
       update.asked = true;
       // The answer can come after /new or /resume, when this ctx is no longer usable: then the line is skipped.
-      void newerVersion(VERSION, join(CONFIG_DIR, "update.json"))
+      void newerVersion(VERSION)
         .then(async latest => {
           if (!latest || process.env.SACREDGPT_NO_UPDATE_CHECK) return;
           const result = await installUpdate(latest, CONFIG_DIR);

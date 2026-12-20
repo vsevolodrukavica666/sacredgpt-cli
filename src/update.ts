@@ -1,4 +1,4 @@
-// A newer release on npm, looked up at most once a day so a start never waits on the network twice.
+// Check npm in the background on every interactive launch.
 import {execFile} from "node:child_process";
 import {existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync} from "node:fs";
 import {basename, dirname, isAbsolute, join, relative, sep} from "node:path";
@@ -6,7 +6,7 @@ import {fileURLToPath} from "node:url";
 import {promisify} from "node:util";
 
 const REGISTRY = "https://registry.npmjs.org/sacredgpt/latest";
-const DAY = 24 * 60 * 60 * 1000;
+const INSTALL_RETRY_DELAY = 24 * 60 * 60 * 1000;
 const run = promisify(execFile);
 const INSTALL_TIMEOUT = 120_000;
 
@@ -24,26 +24,16 @@ export function isNewer(a: string, b: string): boolean {
 }
 
 /** The latest published version when it is newer than `current`, otherwise undefined. Never throws. */
-export async function newerVersion(current: string, cacheFile: string, now = Date.now(), get: typeof fetch = fetch): Promise<string | undefined> {
+export async function newerVersion(current: string, get: typeof fetch = fetch): Promise<string | undefined> {
   if (process.env.SACREDGPT_NO_UPDATE_CHECK) return undefined;
-  let cache: {at?: number; latest?: string} = {};
   try {
-    cache = JSON.parse(readFileSync(cacheFile, "utf8")) ?? {};
-  } catch {}
-  if (typeof cache.at !== "number" || now - cache.at > DAY || now < cache.at) {
-    cache = {at: now};
-    try {
-      const response = await get(REGISTRY, {signal: AbortSignal.timeout(3000), redirect: "error"});
-      const latest = response.ok ? ((await response.json()) as {version?: unknown}).version : undefined;
-      if (typeof latest === "string") cache.latest = latest;
-    } catch {}
-    try {
-      // A failed lookup is kept too: an offline machine should not try again on every start.
-      mkdirSync(dirname(cacheFile), {recursive: true});
-      writeFileSync(cacheFile, JSON.stringify(cache));
-    } catch {}
+    const response = await get(REGISTRY, {signal: AbortSignal.timeout(3000), redirect: "error"});
+    if (!response.ok) return undefined;
+    const {version} = await response.json() as {version?: unknown};
+    return typeof version === "string" && isNewer(version, current) ? version : undefined;
+  } catch {
+    return undefined;
   }
-  return typeof cache.latest === "string" && isNewer(cache.latest, current) ? cache.latest : undefined;
 }
 
 // Publish an already-populated directory atomically. Cleanup can only remove its owner's marker,
@@ -116,7 +106,7 @@ export async function installUpdate(latest: string, cacheDir: string): Promise<"
     const now = Date.now();
     try {
       const last = JSON.parse(readFileSync(attemptFile, "utf8"));
-      if (last.prefix === prefix && last.latest === latest && now >= last.at && now - last.at < DAY) return "manual";
+      if (last.prefix === prefix && last.latest === latest && now >= last.at && now - last.at < INSTALL_RETRY_DELAY) return "manual";
     } catch {}
     writeFileSync(attemptFile, JSON.stringify({prefix, latest, at: now}));
     // The global prefix may be customized. Keep that target, but use clean npm configuration

@@ -84,17 +84,26 @@ test("a global npm install updates exactly once across two sessions, with an iso
   assert.equal(readFileSync(log, "utf8"), "install\ninstall\n");
 });
 
-test("the registry is asked once a day, and a missing package or an error offers nothing", async () => {
-  const cache = join(mkdtempSync(join(tmpdir(), "update-")), "update.json");
+test("each launch checks npm again, even straight after an offline launch", async (t) => {
+  const previous = process.env.SACREDGPT_NO_UPDATE_CHECK;
+  t.after(() => {
+    if (previous === undefined) delete process.env.SACREDGPT_NO_UPDATE_CHECK;
+    else process.env.SACREDGPT_NO_UPDATE_CHECK = previous;
+  });
+  delete process.env.SACREDGPT_NO_UPDATE_CHECK;
   let calls = 0;
-  const answer = (status: number, body: unknown) => (async () => (calls++, new Response(JSON.stringify(body), {status}))) as typeof fetch;
-  const now = 1_000_000_000_000;
-  assert.equal(await newerVersion("0.1.0", cache, now, answer(200, {version: "0.2.0"})), "0.2.0");
-  assert.equal(await newerVersion("0.1.0", cache, now + 60_000, answer(200, {version: "0.3.0"})), "0.2.0");
-  assert.equal(calls, 1);
-  assert.equal(await newerVersion("0.1.0", cache, now + 2 * 86_400_000, answer(404, {error: "Not found"})), undefined);
-  const down = (async () => {
-    throw new Error("offline");
-  }) as typeof fetch;
-  assert.equal(await newerVersion("0.1.0", join(tmpdir(), "nope-" + now, "u.json"), now, down), undefined);
+  const registry = async () => {
+    calls++;
+    if (calls === 3) throw new Error("offline");
+    return Response.json({version: `0.1.${calls}`});
+  };
+  assert.equal(await newerVersion("0.1.1", registry), undefined);
+  assert.equal(await newerVersion("0.1.1", registry), "0.1.2");
+  assert.equal(await newerVersion("0.1.1", registry), undefined);
+  assert.equal(await newerVersion("0.1.1", registry), "0.1.4");
+  assert.equal(await newerVersion("0.1.1", async () => new Response(null, {status: 404})), undefined);
+  assert.equal(await newerVersion("0.1.1", async () => new Response("bad json")), undefined);
+  process.env.SACREDGPT_NO_UPDATE_CHECK = "1";
+  assert.equal(await newerVersion("0.1.1", registry), undefined);
+  assert.equal(calls, 4);
 });
