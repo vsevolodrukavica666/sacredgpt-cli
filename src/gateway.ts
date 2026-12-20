@@ -12,8 +12,8 @@ export const SUPPORT_URL = "https://sacredgpt.pro/support";
 export const AUTO = "sacredgpt-auto";
 export const APOSTATE = "sacredai-apostate";
 export const MODELS = [
-  {id: AUTO, name: "SacredAI", contextWindow: 128_000, input: ["text"]},
-  {id: APOSTATE, name: "Apostate", contextWindow: 1_048_576, input: ["text"]},
+  {id: AUTO, name: "SacredAI", contextWindow: 128_000, input: ["text", "image"]},
+  {id: APOSTATE, name: "Apostate", contextWindow: 1_048_576, input: ["text", "image"]},
   {id: "sacredai-archon", name: "Archon", contextWindow: 1_048_576, input: ["text"]},
   {id: "sacredai-heretic", name: "Heretic", contextWindow: 1_048_576, input: ["text", "image"]},
 ] as const;

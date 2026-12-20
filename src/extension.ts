@@ -600,7 +600,9 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
     setWorking(ctx);
     if (ctx.mode === "tui") measure(ctx);
   });
+  let warnedAboutImage = false;
   pi.on("agent_start", (_event, ctx) => {
+    warnedAboutImage = false;
     loops.reset();
     turn.since = Date.now();
     speed.last = "";
@@ -669,6 +671,13 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
 
   pi.on("message_end", async (event, ctx) => {
     const message = event.message;
+    // pi replaces images with text for a text-only model, including images returned by read.
+    if (!warnedAboutImage && ctx.model && !ctx.model.input.includes("image") &&
+        (message.role === "user" || message.role === "toolResult") &&
+        Array.isArray(message.content) && message.content.some(part => part.type === "image")) {
+      warnedAboutImage = true;
+      say(ctx, t("imageUnsupported", modelName(ctx.model.id)), "warning");
+    }
     if (message.role !== "assistant") return;
     if (message.stopReason !== "error") {
       if (message.stopReason !== "aborted") run.error = undefined;

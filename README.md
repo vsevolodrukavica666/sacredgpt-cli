@@ -48,6 +48,8 @@ In the chat: `/login`, `/logout`, `/model`, `/permissions`, `/undo`, `/diff`, `/
 | Archon | `sacredai-archon` | The strongest and 2 to 4 times slower; only when you pick it |
 | Heretic | `sacredai-heretic` | Only when you pick it |
 
+**Image input.** Apostate, SacredAI and Heretic can see images. Paste a screenshot with `Ctrl+V` or ask the agent to read an image file. If you use Archon, switch models with `/model` and ask again.
+
 On the first start the model follows your plan: Apostate when the account has an Apostate limit, SacredAI otherwise. After that the choice is yours: `/model` in the chat or `--model <id>` on the command line. The choice you make with `/model` is remembered.
 
 The line under the input shows the current model, how much of its 5-hour and 7-day limits is left, and when the tighter one starts to free up. When the current model's limit is used up, `sacredgpt` switches to Apostate or SacredAI, whichever still has room, and says so in one line. It never switches to Archon or Heretic by itself.
@@ -176,7 +178,7 @@ The interface is in Russian when the system locale is Russian and in English oth
 - the confirmation gate, the limits footer, the error hints and `doctor`;
 - no requests to pi.dev (version check, model catalogues, package updates). On the first start pi's own downloader fetches `fd` and `ripgrep` from GitHub for file search.
 
-Most of pi still works as documented: sessions, `/tree`, `/compact`, themes, keybindings, skills, `AGENTS.md`, pasting an image with `Ctrl+V` (of our models, Heretic reads images), and extensions, which are also how you add hooks on events (before a tool runs, after an answer, and so on): TypeScript files in `~/.sacredgpt/agent/extensions/` for every project, or in `.sacredgpt/extensions/` of a project once you trust it with `/trust` (see pi's extension documentation). Things that still carry pi's name: the `PI_*` variables pi sets for the commands the agent runs, and the system prompt as recorded in session files and exports (the model itself receives the renamed prompt).
+Most of pi still works as documented: sessions, `/tree`, `/compact`, themes, keybindings, skills, `AGENTS.md`, pasting an image with `Ctrl+V`, and extensions, which are also how you add hooks on events (before a tool runs, after an answer, and so on): TypeScript files in `~/.sacredgpt/agent/extensions/` for every project, or in `.sacredgpt/extensions/` of a project once you trust it with `/trust` (see pi's extension documentation). Things that still carry pi's name: the `PI_*` variables pi sets for the commands the agent runs, and the system prompt as recorded in session files and exports (the model itself receives the renamed prompt).
 
 ## Development
 

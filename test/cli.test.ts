@@ -79,6 +79,35 @@ for (const mode of ["text", "json"] as const) {
   });
 }
 
+test("attachments and read results reach each vision model, and Archon warns once", async () => {
+  const home = tempDir("vision");
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+  writeFileSync(join(home, "sample.png"), Buffer.from(png, "base64"));
+  // An image returned by read travels in a user message after the tool result.
+  stub.reply = body => body.messages.some(m => m.role === "tool") ? {text: "done"} : {tool: {name: "read", args: {path: "sample.png"}}};
+  for (const id of ["sacredai-apostate", "sacredgpt-auto", "sacredai-heretic", "sacredai-archon"]) {
+    stub.seen.length = 0;
+    const r = await runCli(["--no-session", "--model", `sacredgpt/${id}`, "-p", "@sample.png", "Read sample.png too"], {home, env});
+    assert.equal(r.code, 0, r.stderr);
+    assert.deepEqual(chats().map(c => c.body.model), [id, id]);
+    const messages = chats()[1].body.messages;
+    const tool = messages.findIndex((m: {role: string}) => m.role === "tool");
+    assert.ok(tool > 0);
+    if (id === "sacredai-archon") {
+      assert.doesNotMatch(JSON.stringify(messages), /data:image/);
+      assert.equal(r.stderr.match(/Archon cannot see this image/g)?.length, 1);
+      assert.match(r.stderr, /\/model/);
+      continue;
+    }
+    assert.equal(r.stderr.trim(), "", id);
+    assert.doesNotMatch(JSON.stringify(messages), /image omitted/i);
+    for (const message of [chats()[0].body.messages.at(-1), messages[tool + 1]]) {
+      assert.equal(message.role, "user");
+      assert.equal(message.content.find((part: {type: string}) => part.type === "image_url")?.image_url.url, `data:image/png;base64,${png}`, id);
+    }
+  }
+});
+
 test("a model outside the plan names the code and links the plans page", async () => {
   stub.reply = () => ({status: 403, code: "archon_plan_required", message: "Archon is available on the Black plan"});
   const r = await runCli(["--model", "sacredgpt/sacredai-archon", "-p", "hi"], {home: tempDir("plan"), env});
