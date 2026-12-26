@@ -1,6 +1,6 @@
 {
   "name": "sacredgpt",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "SacredGPT TUI: a terminal coding agent",
   "homepage": "https://sacredgpt.pro/tui",
   "repository": {
