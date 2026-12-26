@@ -47,7 +47,8 @@
 //  17. Imports swapped in piSwap(): dist/modes/interactive/components/diff.js importing "diff" and calling
 //      Diff.diffWords for a changed line; core/tools/renderers/bash.js and extensions/codemode/renderer.js importing
 //      toolTimerText from render-utils.js ("Took 1.0s"); components/extension-selector.js importing keyHint and
-//      rawKeyHint from ./keybinding-hints.js with the words navigate, select, cancel.
+//      rawKeyHint from ./keybinding-hints.js with the words navigate, select, cancel; dist/main.js importing
+//      createProjectTrustContext from ./cli/project-trust.js, whose ui.select(title, labels) returns a label.
 import {registerHooks} from "node:module";
 import {existsSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync} from "node:fs";
 import {homedir} from "node:os";
@@ -55,7 +56,7 @@ import {dirname, join} from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
 import type {ExtensionFactory} from "@earendil-works/pi-coding-agent";
 import {backgroundAnsi, type SettingItem, Spacer, stripTerminalSequences, Text, truncateToWidth, visibleWidth} from "@earendil-works/pi-tui";
-import {PI_WORDS_RU, RU, t} from "./i18n.ts";
+import {PI_WORDS_RU, piLine, RU, t} from "./i18n.ts";
 import {modelName} from "./gateway.ts";
 import {band, dark, fit, gold, LOOKING_TOOLS, PALETTE, short, tintDiff, tokensPerSecond, toolRow} from "./look.ts";
 import {thinkingLabel} from "./thinking.ts";
@@ -101,6 +102,9 @@ export function piSwap(parent: string, specifier: string, real: string, words?: 
   // "↑↓ navigate  enter select  esc cancel" under a choice or permission dialog.
   if (specifier === "./keybinding-hints.js" && parent.endsWith("/dist/modes/interactive/components/extension-selector.js"))
     return `export * from ${from}; import {keyHint as key, rawKeyHint as raw} from ${from}; const w = ${w}; export const keyHint = (binding, text) => key(binding, w[text] ?? text); export const rawKeyHint = (binding, text) => raw(binding, w[text] ?? text);`;
+  // The question about trusting a folder, asked before our extension is loaded. pi finds the answer by its own label.
+  if (specifier === "./cli/project-trust.js" && parent.endsWith("/dist/main.js"))
+    return `export * from ${from}; import {createProjectTrustContext as base} from ${from}; import {piLine} from ${JSON.stringify(new URL("./i18n.js", import.meta.url).href)}; export function createProjectTrustContext(options) { const context = base(options); const select = context.ui.select; context.ui.select = async (title, labels, more) => { const shown = labels.map(piLine); return labels[shown.indexOf(await select(title.split("\\n").map(piLine).join("\\n"), shown, more))]; }; return context; }`;
   return undefined;
 }
 
@@ -490,7 +494,19 @@ export async function runPi(argv: string[], factory: ExtensionFactory): Promise<
     hotkeys.call(this);
     const table = this.chatContainer?.children?.at(-2);
     // Checked at run time, not at startup: if pi moved it, the extra row is better than a failed /hotkeys.
-    if (typeof table?.setText === "function" && typeof table.text === "string") table.setText(table.text.split("\n").filter((line: string) => !line.startsWith("| `` |")).join("\n"));
+    if (typeof table?.setText === "function" && typeof table.text === "string") {
+      const rows = table.text.split("\n").filter((line: string) => !line.startsWith("| `` |"));
+      // "| `key` | action |", "| Key | Action |" and "**Heading**".
+      table.setText((RU ? rows.map((line: string) => line.replace(/^\| Key \|/, `| ${piLine("Key")} |`).replace(/\| ([^|]+) \|$/, (_, action) => `| ${piLine(action)} |`).replace(/^\*\*(.+)\*\*$/, (_, name) => `**${piLine(name)}**`)) : rows).join("\n"));
+    }
+  });
+  // The notice in a folder that is not trusted ends with "restart pi".
+  const untrusted = proto.renderProjectTrustWarningIfNeeded;
+  patch("renderProjectTrustWarningIfNeeded", function () {
+    untrusted.call(this);
+    const notice = this.chatContainer?.children?.at(-1);
+    const build = notice?.build;
+    if (typeof build === "function") notice.build = () => build().replace(/This project is not trusted\..*restart pi\./s, t("notTrusted"));
   });
   // /settings: our own rows come first, the changelog is not shown, and the cursor item should not name pi.
   const settings = proto.showSettingsSelector;
@@ -535,6 +551,7 @@ export async function runPi(argv: string[], factory: ExtensionFactory): Promise<
     const i = commands.findIndex((c: {name: string}) => c.name === name);
     if (i >= 0) commands.splice(i, 1);
   }
+  if (RU) for (const command of commands) command.description = piLine(command.description);
   // shift+tab switches modes here (see extension.ts); the thinking level is set in /settings.
   const {KEYBINDINGS} = await deep("core", "keybindings.js");
   if (!KEYBINDINGS["app.thinking.cycle"]) throw new Error("pi changed: app.thinking.cycle is gone");

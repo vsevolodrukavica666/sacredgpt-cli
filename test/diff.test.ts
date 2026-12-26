@@ -1,5 +1,6 @@
 // pi's own modules with our swaps in place: the edit card's changed-line diff, and pi's words in Russian.
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {test} from "node:test";
 import {pathToFileURL} from "node:url";
@@ -41,4 +42,19 @@ test("a link to a network path is never looked up on the disk", () => {
   for (const href of ["//host/share/a.txt", "\\\\host\\share\\a.txt", "/\\host/share", "\\/host/share", "\\\\?\\UNC\\host\\share"]) assert.equal(links(href), undefined, href);
   assert.deepEqual(asked, []);
   for (const href of ["src/a.ts:12", "/home/me/a.ts", "C:/work/a.ts", "https://example.com//a"]) assert.equal(links(href), "file:///x", href);
+});
+
+test("pi's menu, hotkeys and trust question have a Russian line for every English one", async () => {
+  const {piLine} = await import("../src/i18n.ts");
+  const {BUILTIN_SLASH_COMMANDS} = await import(url("core", "slash-commands.js"));
+  const gone = new Set(["thinking", "share", "bug", "changelog", "login", "logout"]);
+  const source = readFileSync(join(dist, "modes", "interactive", "interactive-mode.js"), "utf8");
+  const table = source.slice(source.indexOf("handleHotkeysCommand() {"));
+  const actions = [...table.slice(0, table.indexOf("Extension")).matchAll(/^\| \\`.*\\` \| (.+) \|$/gm)].map((row) => row[1].replace(/\$\{.*\}/, "")).filter((action) => action !== "Cycle thinking level");
+  assert.ok(actions.length > 25, "the table was found");
+  const {getProjectTrustOptions} = await import(url("core", "trust-manager.js"));
+  const labels = getProjectTrustOptions(import.meta.dirname, {includeSessionOnly: true}).map((option: {label: string}) => option.label);
+  for (const line of [...BUILTIN_SLASH_COMMANDS.filter((c: {name: string}) => !gone.has(c.name)).map((c: {description: string}) => c.description.replace(/^Quit .*/, "Quit sacredgpt")), ...actions, ...labels]) assert.match(piLine(line), /[а-яё]/i, line);
+  assert.equal(new Set(labels.map(piLine)).size, labels.length, "every answer keeps its own label");
+  assert.equal(piLine("constructor"), "constructor");
 });
