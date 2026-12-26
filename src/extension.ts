@@ -5,10 +5,10 @@ import type {ExtensionAPI, ExtensionContext} from "@earendil-works/pi-coding-age
 import {commandView, CONFIG_DIR, deleteKey, ownSettings, PROVIDER, readKey, renamePrompt, saveKey, side, toolPathResolver, turn, VERSION} from "./brand.ts";
 import {briefActivity} from "./activity.ts";
 import {changeSize, DIFF_ADD, DIFF_DEL, gate, isRemembered, LOOP, loopGuard, nextMode, NO_UI, quietRead, readTarget, remember, type GateState} from "./gate.ts";
-import {AUTO, BASE_URL, exhausted, fetchUsage, formatGatewayError, isQuotaError, KEYS_URL, MODELS, modelName, parseGatewayError, pickFallback, quotaLine, quotaWindows, recoveryAt, type Usage} from "./gateway.ts";
+import {AUTO, BASE_URL, BILLING_URL, exhausted, fetchUsage, formatGatewayError, isQuotaError, KEYS_URL, MODELS, modelName, parseGatewayError, pickFallback, quotaLine, quotaWindows, recoveryAt, SUPPORT_URL, type Usage} from "./gateway.ts";
 import {t, when} from "./i18n.ts";
 import {activity, band, bar, clip, dark, fit, header, PALETTE, percent, type Seg, short, statusLines, tokensPerSecond, tone, workingFrames} from "./look.ts";
-import {login} from "./login.ts";
+import {login, openBrowser} from "./login.ts";
 import {agentRuns, agentTypes, chosenModel, kindsPrompt, modelOf, onAgentsChange, registerAgents} from "./agents.ts";
 import {readPrefs, writePref} from "./prefs.ts";
 import {estimate, PANEL_MIN_COLUMNS, PANEL_WIDTH, panelLines, type PanelState} from "./panel.ts";
@@ -783,6 +783,16 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
       say(ctx, t("loggedOut", KEYS_URL) + (process.env.SACREDGPT_API_KEY ? `\n${t("logoutEnvStays")}` : ""));
     },
   });
+  for (const [name, description, url] of [["upgrade", t("cmdUpgrade"), BILLING_URL], ["support", t("cmdSupport"), SUPPORT_URL]] as const) {
+    pi.registerCommand(name, {
+      description,
+      handler: async (_args, ctx) => {
+        // The address is shown too: over SSH there is no browser to open.
+        say(ctx, t("opened", url));
+        openBrowser(url);
+      },
+    });
+  }
   pi.registerCommand("undo", {
     description: t("cmdUndo"),
     handler: async (_args, ctx) => {

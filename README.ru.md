@@ -37,7 +37,7 @@ npx sacredgpt
 | `sacredgpt doctor` | Проверяет установку, ключ и каждую модель |
 | `sacredgpt --help` | Список опций |
 
-В чате: `/login`, `/logout`, `/model`, `/permissions`, `/undo`, `/diff`, `/init`, `/review`, `/commit`, `/btw`, `/bg`, `/image`, `/plan`, `/check`, `/hooks`, `/subagents`, `/panel`, `/compact`, `/new`, `/resume`, `/export`, `/quit`. Скиллы запускаются как `/skill:<имя>`.
+В чате: `/login`, `/logout`, `/upgrade`, `/support`, `/model`, `/permissions`, `/undo`, `/diff`, `/init`, `/review`, `/commit`, `/btw`, `/bg`, `/image`, `/plan`, `/check`, `/hooks`, `/subagents`, `/panel`, `/compact`, `/new`, `/resume`, `/export`, `/quit`. Скиллы запускаются как `/skill:<имя>`.
 
 ## Модели
 

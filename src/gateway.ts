@@ -6,6 +6,7 @@ export const BASE_URL = (process.env.SACREDGPT_BASE_URL || "https://sacredgpt.pr
 /** Site origin: the login endpoints live under it, not under /v1. */
 export const SITE = new URL(BASE_URL).origin;
 export const PLANS_URL = "https://sacredgpt.pro/pricing";
+export const BILLING_URL = "https://sacredgpt.pro/billing";
 export const KEYS_URL = "https://sacredgpt.pro/api-keys";
 export const SUPPORT_URL = "https://sacredgpt.pro/support";
 

@@ -37,7 +37,7 @@ On Windows, if PowerShell refuses to run `sacredgpt` because of its script execu
 | `sacredgpt doctor` | Checks the installation, the key and each model |
 | `sacredgpt --help` | Lists the options |
 
-In the chat: `/login`, `/logout`, `/model`, `/permissions`, `/undo`, `/diff`, `/init`, `/review`, `/commit`, `/btw`, `/bg`, `/image`, `/plan`, `/check`, `/hooks`, `/subagents`, `/panel`, `/compact`, `/new`, `/resume`, `/export`, `/quit`. Skills run as `/skill:<name>`.
+In the chat: `/login`, `/logout`, `/upgrade`, `/support`, `/model`, `/permissions`, `/undo`, `/diff`, `/init`, `/review`, `/commit`, `/btw`, `/bg`, `/image`, `/plan`, `/check`, `/hooks`, `/subagents`, `/panel`, `/compact`, `/new`, `/resume`, `/export`, `/quit`. Skills run as `/skill:<name>`.
 
 ## Models
 
