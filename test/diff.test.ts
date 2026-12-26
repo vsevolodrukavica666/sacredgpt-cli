@@ -4,7 +4,7 @@ import {join} from "node:path";
 import {test} from "node:test";
 import {pathToFileURL} from "node:url";
 import {stripTerminalSequences} from "@earendil-works/pi-tui";
-import {piSwap, swapPiImports} from "../src/brand.ts";
+import {localLinks, piSwap, swapPiImports} from "../src/brand.ts";
 import {PI_WORDS_RU} from "../src/i18n.ts";
 
 const dist = join(import.meta.dirname, "..", "node_modules", "@earendil-works", "pi-coding-agent", "dist");
@@ -33,4 +33,12 @@ test("pi's timer line and dialog hint come in Russian, and nothing else is swapp
   assert.match(stripTerminalSequences(hints.rawKeyHint("↑↓", "navigate") + " " + hints.keyHint("tui.select.cancel", "cancel")), /↑↓ выбор .*отмена/);
   assert.equal(piSwap(url("core", "tools", "renderers", "read.js"), "../render-utils.js", "file:///x", PI_WORDS_RU), undefined);
   assert.equal(piSwap(url("core", "tools", "renderers", "bash.js"), "../render-utils.js", "file:///x"), undefined);
+});
+
+test("a link to a network path is never looked up on the disk", () => {
+  const asked: string[] = [];
+  const links = localLinks((href) => (asked.push(href), "file:///x"));
+  for (const href of ["//host/share/a.txt", "\\\\host\\share\\a.txt", "/\\host/share", "\\/host/share", "\\\\?\\UNC\\host\\share"]) assert.equal(links(href), undefined, href);
+  assert.deepEqual(asked, []);
+  for (const href of ["src/a.ts:12", "/home/me/a.ts", "C:/work/a.ts", "https://example.com//a"]) assert.equal(links(href), "file:///x", href);
 });

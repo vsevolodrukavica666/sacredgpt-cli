@@ -40,7 +40,8 @@
 //  14. ExtensionSelectorComponent.prototype.render returning a DynamicBorder rule as its first and last line: the
 //      choice and permission dialogs are framed as cards.
 //  15. InteractiveMode.prototype.getMarkdownThemeWithSettings and pi-tui Markdown calling codeBlockBorder("```lang")
-//      then codeBlockBorder("```") once per code block: code blocks get a gutter and a language tab.
+//      then codeBlockBorder("```") once per code block: code blocks get a gutter and a language tab. Its resolveLink(href)
+//      checks file links on the disk: network paths are kept from it.
 //  16. CustomEditor (pi-tui Editor) render returning [top rule, renderedVisibleLineCount text rows, bottom rule,
 //      autocomplete rows...], borderColor, and handleMouse(event) with x and width: the editor is drawn in a box.
 //  17. Imports swapped in piSwap(): dist/modes/interactive/components/diff.js importing "diff" and calling
@@ -270,6 +271,12 @@ export async function builtinProviderIds(): Promise<string[]> {
   const {builtinProviders} = await import(import.meta.resolve("@earendil-works/pi-ai/providers/all"));
   return builtinProviders().map((p: {id: string}) => p.id);
 }
+
+/**
+ * pi looks on the disk for every file link the model writes, as soon as it is on the screen. "//host/share" is a network
+ * path on Windows: looking would already reach out to that host and sign in there, so such links stay plain text.
+ */
+export const localLinks = (resolve: (href: string) => string | undefined) => (href: string) => (/^[\\/]{2}/.test(href) ? undefined : resolve(href));
 
 const SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
 /**
@@ -545,6 +552,8 @@ export async function runPi(argv: string[], factory: ExtensionFactory): Promise<
   installSessionPicker(pi.SessionSelectorComponent, RU, (color, text) => theme.fg(color, text));
   patch("getMarkdownThemeWithSettings", function () {
     const md = markdownTheme.call(this);
+    if (typeof md.resolveLink !== "function") throw new Error("pi changed: resolveLink is gone from the Markdown theme");
+    md.resolveLink = localLinks(md.resolveLink);
     if (!dark(theme) || md.codeBlockIndent !== "  ") return md;
     let open = false;
     const line = (text: string) => theme.fg("mdCodeBlockBorder", text);

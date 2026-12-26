@@ -1,6 +1,6 @@
 // The pi extension: our provider and nothing else, header, working line, side panel, quota footer, confirmation gate,
 // gateway errors, login commands.
-import {basename, join, relative as relativePath, resolve as resolvePath} from "node:path";
+import {basename, join, relative as relativePath} from "node:path";
 import type {ExtensionAPI, ExtensionContext} from "@earendil-works/pi-coding-agent";
 import {commandView, CONFIG_DIR, deleteKey, ownSettings, PROVIDER, readKey, renamePrompt, saveKey, side, toolPathResolver, turn, VERSION} from "./brand.ts";
 import {briefActivity} from "./activity.ts";
@@ -120,14 +120,14 @@ function applyPrefs(): void {
 
 export default async (hide: string[], bypass: boolean, welcome = "") => {
   applyPrefs();
-  gateState.resolve = await toolPathResolver();
+  const opened = (gateState.resolve = await toolPathResolver());
   const {ExtensionSelectorComponent} = await import("@earendil-works/pi-coding-agent");
   // Set once per process: pi calls the factory below again on /new and /reload, and that must not undo "/bypass off".
   gateState.bypass = bypass;
   return (pi: ExtensionAPI) => {
   // pi lists every provider it finds a key for; emptied, the built-in ones never show up.
   for (const id of hide) pi.registerProvider(id, {models: []});
-  registerHooks(pi, projectTrusted, (path, cwd) => (gateState.resolve ? gateState.resolve(path, cwd) : resolvePath(cwd, path)));
+  registerHooks(pi, projectTrusted, opened);
   registerWebTools(pi);
   registerBackground(pi);
   registerBtw(pi);
@@ -373,7 +373,7 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
     // Our own refusal is not a result of the call: it must not look like a change and start the count over.
     if (output !== LOOP) loops.result(event.toolName, event.input, output);
     const path = (event.input as {path?: unknown}).path;
-    if ((event.toolName === "edit" || event.toolName === "write") && !event.isError && typeof path === "string") checks.changed.add(resolvePath(ctx.cwd, path));
+    if ((event.toolName === "edit" || event.toolName === "write") && !event.isError && typeof path === "string") checks.changed.add(opened(path, ctx.cwd, event.toolName));
     const size = sizes.get(event.toolCallId);
     sizes.delete(event.toolCallId);
     if (!size || event.isError) return;
@@ -728,7 +728,7 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
     if (!reason) {
       // Measured now, while the file is still as it was; counted when the change succeeds.
       if ((event.toolName === "edit" || event.toolName === "write") && typeof input.path === "string") {
-        sizes.set(event.toolCallId, {path: resolvePath(ctx.cwd, input.path), ...changeSize(event.toolName, input, readTarget(event.toolName, gateState, input, ctx.cwd))});
+        sizes.set(event.toolCallId, {path: opened(input.path, ctx.cwd, event.toolName), ...changeSize(event.toolName, input, readTarget(event.toolName, gateState, input, ctx.cwd))});
       }
       return;
     }
@@ -936,10 +936,10 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
       }
     },
   });
-  registerImage(pi, {resolvePath: (path, cwd) => (gateState.resolve ? gateState.resolve(path, cwd) : resolvePath(cwd, path))});
+  registerImage(pi, {resolvePath: opened});
   registerLsp(pi, {
     allow: (ctx, server) => allowChecker(ctx, server === "tsserver" ? "tsserver" : "rust-analyzer"),
-    resolvePath: (path, cwd) => (gateState.resolve ? gateState.resolve(path, cwd) : resolvePath(cwd, path)),
+    resolvePath: opened,
     readable: (path, cwd) => quietRead(path, gateState, cwd),
   });
   // rerender is set once the screen is up, so it is looked up at call time.

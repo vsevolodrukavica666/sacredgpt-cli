@@ -123,7 +123,7 @@ export async function runHook(hook: Hook, env: Record<string, string>, cwd: stri
   });
 }
 
-export function registerHooks(pi: ExtensionAPI, trusted: (ctx: ExtensionContext) => Promise<boolean>, resolvePath: (path: string, cwd: string) => string): void {
+export function registerHooks(pi: ExtensionAPI, trusted: (ctx: ExtensionContext) => Promise<boolean>, resolvePath: (path: string, cwd: string, tool?: string) => string): void {
   // A subagent starts in the middle of a session: only the user's own file, which the agent cannot write, counts
   // there, so a project file written during the session cannot run before the next one. Its end is not the work's end.
   const subagent = Boolean(process.env.SACREDGPT_SUBAGENT);
@@ -166,7 +166,7 @@ export function registerHooks(pi: ExtensionAPI, trusted: (ctx: ExtensionContext)
   pi.on("tool_result", async (event, ctx) => {
     const path = (event.input as {path?: unknown}).path;
     if ((event.toolName !== "edit" && event.toolName !== "write") || event.isError || typeof path !== "string") return undefined;
-    const file = resolvePath(path, ctx.cwd);
+    const file = resolvePath(path, ctx.cwd, event.toolName);
     const reports: string[] = [];
     for (const hook of (await hooksOf(ctx)).afterEdit.filter((hook) => fileMatches(hook.files, file, ctx.cwd))) {
       const payload = JSON.stringify({event: "afterEdit", tool: event.toolName, file, cwd: ctx.cwd});
