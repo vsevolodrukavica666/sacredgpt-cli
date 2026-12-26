@@ -143,10 +143,11 @@ test("a one-shot run blocks commands and file changes unless bypass is on", asyn
 });
 
 test("the agent cannot read the settings folder, even in bypass mode and with pi's path shortcuts", async () => {
-  const home = tempDir("secret");
+  // A space in the path: pi opens "a b" when the model writes it with a no-break space.
+  const home = join(tempDir("secret"), "a b");
   mkdirSync(join(home, ".sacredgpt", "agent"), {recursive: true});
   writeFileSync(join(home, ".sacredgpt", "agent", "probe.txt"), "PROBE-4417");
-  for (const path of ["@~/.sacredgpt/agent/probe.txt", ".sacredgpt/agent/probe.txt", pathToFileURL(join(home, ".sacredgpt", "agent", "probe.txt")).href]) {
+  for (const path of ["~/.sacredgpt/agent/probe.txt", ".sacredgpt/agent/probe.txt", join(home, ".sacredgpt", "agent", "probe.txt").replace("a b", "a\u00a0b"), pathToFileURL(join(home, ".sacredgpt", "agent", "probe.txt")).href]) {
     stub.reply = toolThenText("read", {path});
     await runCli(["--bypass-confirmations", "-p", "read it"], {home, env});
     const result = JSON.stringify(chats().at(-1)!.body.messages.at(-1));

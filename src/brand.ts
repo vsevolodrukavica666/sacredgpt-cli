@@ -5,7 +5,7 @@
 //   2. Deep imports by file path, past pi's "exports" map: dist/cli/setup.js (setupCli),
 //      dist/core/slash-commands.js (BUILTIN_SLASH_COMMANDS), dist/core/auth-storage.js (AuthStorage),
 //      dist/core/http-dispatcher.js (configureHttpDispatcher), dist/utils/tools-manager.js (ensureTool),
-//      dist/core/tools/path-utils.js (resolveToCwd: the path a file tool really opens; the gate relies on it),
+//      dist/core/tools/path-utils.js (resolveToCwd, resolveReadPath: the path a file tool really opens; the gate relies on them),
 //      dist/extensions/index.js (builtInExtensions: the llama.cpp one is taken out),
 //      dist/core/keybindings.js (KEYBINDINGS: shift+tab is taken from app.thinking.cycle for our modes).
 //   3. @earendil-works/pi-ai/providers/all builtinProviders(), resolved through npm hoisting.
@@ -229,12 +229,14 @@ export async function shellTools(): Promise<{
   return shell;
 }
 
-/** How pi's file tools turn their path argument into the file they open: ~, a leading @, file:// URLs, shell-style drive paths. */
-export async function toolPathResolver(): Promise<(path: string, cwd: string) => string> {
-  const {resolveToCwd} = await deep("core", "tools", "path-utils.js");
+/** pi's tools that also try other spellings of a path that names nothing (plain spaces for Unicode ones, NFD accents). */
+const TRIES_SPELLINGS = new Set(["read", "edit", "ls", "grep", "find"]);
+/** How pi's file tools turn their path argument into the file they open: ~, file:// URLs, shell-style drive paths. */
+export async function toolPathResolver(): Promise<(path: string, cwd: string, tool?: string) => string> {
+  const {resolveToCwd, resolveReadPath} = await deep("core", "tools", "path-utils.js");
   // Without it the settings folder could be reached by a spelling the gate does not understand: better not to start.
-  if (typeof resolveToCwd !== "function") throw new Error("pi internals changed: resolveToCwd is gone");
-  return resolveToCwd;
+  if (typeof resolveToCwd !== "function" || typeof resolveReadPath !== "function") throw new Error("pi internals changed: resolveToCwd or resolveReadPath is gone");
+  return (path, cwd, tool) => (tool && TRIES_SPELLINGS.has(tool) ? resolveReadPath(path, cwd) : resolveToCwd(path, cwd));
 }
 
 /**

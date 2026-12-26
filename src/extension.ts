@@ -728,7 +728,7 @@ export default async (hide: string[], bypass: boolean, welcome = "") => {
     if (!reason) {
       // Measured now, while the file is still as it was; counted when the change succeeds.
       if ((event.toolName === "edit" || event.toolName === "write") && typeof input.path === "string") {
-        sizes.set(event.toolCallId, {path: resolvePath(ctx.cwd, input.path), ...changeSize(event.toolName, input, readTarget(gateState, input, ctx.cwd))});
+        sizes.set(event.toolCallId, {path: resolvePath(ctx.cwd, input.path), ...changeSize(event.toolName, input, readTarget(event.toolName, gateState, input, ctx.cwd))});
       }
       return;
     }

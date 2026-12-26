@@ -20,7 +20,7 @@ export const isSecretFile = (path: string) => SECRET_FILE.test(basename(path)) &
 /** Whether a read, a grep or an lsp call opens a secret file, judged by the file it really opens: "@.env", a link to it, ".env." or ".env::$DATA" on Windows. */
 function secretRead(tool: string, input: Record<string, unknown>, state: GateState, cwd: string): boolean {
   if ((tool !== "read" && tool !== "grep" && tool !== "lsp") || typeof input.path !== "string") return false;
-  const target = real((state.resolve ?? ((p, base) => resolve(base, p)))(input.path, cwd));
+  const target = real((state.resolve ?? ((p, base) => resolve(base, p)))(input.path, cwd, tool));
   // Windows drops trailing dots and spaces and reads a stream name after a colon as the same file.
   return isSecretFile(basename(target).replace(/:.*$/, "").replace(/[. ]+$/, "")) || isSecretFile(input.path);
 }
@@ -42,7 +42,7 @@ const CWD_DEFAULT = new Set(["grep", "find", "ls"]);
  * `plan`: plan mode, where only looking and planning tools run and nothing asks.
  * `commands`: the file with shell commands the user allowed for good, per project folder; absent, nobody can allow for good.
  */
-export type GateState = {bypass: boolean; plan?: boolean; commands?: string; allowed: Set<string>; secretDir?: string; resolve?: (path: string, cwd: string) => string};
+export type GateState = {bypass: boolean; plan?: boolean; commands?: string; allowed: Set<string>; secretDir?: string; resolve?: (path: string, cwd: string, tool?: string) => string};
 export type Ask = (title: string, options: string[]) => Promise<string | undefined>;
 
 // These go to the model as the tool result, so they stay in English.
@@ -126,7 +126,7 @@ function closed(tool: string, input: Record<string, unknown>, state: GateState, 
   if (!state.secretDir || SHELL.has(tool)) return undefined;
   const path = typeof input.path === "string" && input.path ? input.path : CWD_DEFAULT.has(tool) ? "." : undefined;
   if (path === undefined) return undefined;
-  const target = real((state.resolve ?? ((p, base) => resolve(base, p)))(path, cwd));
+  const target = real((state.resolve ?? ((p, base) => resolve(base, p)))(path, cwd, tool));
   const secret = real(state.secretDir);
   // User skills live inside the folder and are read with the ordinary read tool; they hold no secrets.
   if (inside(target, secret) && !inside(target, real(join(state.secretDir, "agent", "skills")))) return CLOSED;
@@ -314,10 +314,10 @@ function middle(before: string, after: string): [string[], string[]] {
 }
 
 /** The file a tool's path argument points at, as text, or undefined when it cannot be read. */
-export function readTarget(state: GateState, input: Record<string, unknown>, cwd: string): string | undefined {
+export function readTarget(tool: string, state: GateState, input: Record<string, unknown>, cwd: string): string | undefined {
   if (typeof input.path !== "string") return undefined;
   try {
-    return readFileSync((state.resolve ?? ((p, base) => resolve(base, p)))(input.path, cwd), "utf8");
+    return readFileSync((state.resolve ?? ((p, base) => resolve(base, p)))(input.path, cwd, tool), "utf8");
   } catch {
     return undefined;
   }
@@ -418,10 +418,10 @@ const lasting = (tool: string, input: Record<string, unknown>) => {
  * asking" covers: elsewhere a quiet write could land in ~/.ssh or ~/.bashrc, a git hook runs on the next commit, and
  * .sacredgpt/hooks.json runs commands of its own.
  */
-function projectFile(input: Record<string, unknown>, state: GateState, cwd: string): boolean {
+function projectFile(tool: string, input: Record<string, unknown>, state: GateState, cwd: string): boolean {
   if (typeof input.path !== "string" || !input.path) return false;
   const root = real(cwd);
-  const written = (state.resolve ?? ((p, base) => resolve(base, p)))(input.path, cwd);
+  const written = (state.resolve ?? ((p, base) => resolve(base, p)))(input.path, cwd, tool);
   const target = real(written);
   // Windows drops trailing dots and spaces from a name and reads a colon as a stream: ".sacredgpt. " is ".sacredgpt".
   if (!inside(target, root) || target === root || /(^|[\\/])\.(git|sacredgpt)[. ]*([\\/:]|$)/i.test(target.slice(root.length))) return false;
@@ -443,9 +443,9 @@ export async function gate(tool: string, input: Record<string, unknown>, state: 
   if (state.plan && (tool === "bg_stop" || (!READ_ONLY.has(tool) && !safe))) return PLANNING;
   const secret = !state.bypass && secretRead(tool, input, state, cwd);
   if (state.bypass || safe || (READ_ONLY.has(tool) && !secret)) return undefined;
-  const current = () => readTarget(state, input, cwd);
+  const current = () => readTarget(tool, state, input, cwd);
   const {group, title, session} = describe(tool, input, current, secret);
-  if (state.allowed.has(group) && (group !== "files" || projectFile(input, state, cwd))) return undefined;
+  if (state.allowed.has(group) && (group !== "files" || projectFile(tool, input, state, cwd))) return undefined;
   const command = state.commands ? lasting(tool, input) : undefined;
   if (command && isRemembered(state, cwd, command)) return undefined;
   if (!ask) return NO_UI;

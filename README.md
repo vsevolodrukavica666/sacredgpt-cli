@@ -170,7 +170,7 @@ The interface is in Russian when the system locale is Russian and in English oth
 
 ## Built on pi
 
-`sacredgpt` runs pi 1.9.0 as an unmodified, exactly pinned dependency. What this package changes:
+`sacredgpt` runs pi 1.12.0 as an unmodified, exactly pinned dependency. What this package changes:
 
 - the command name, the config folder (`~/.sacredgpt` instead of `~/.pi`) and the header;
 - one provider, SacredGPT, with its four models; pi's built-in providers are hidden;
